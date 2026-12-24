@@ -1,28 +1,19 @@
 import React from 'react'
-import { BrandEmblem } from '../components/HudIcons'
+import { Navbar, NAV_DEPARTMENTS } from '../components/Navbar'
+import { useScrollSpy } from '../hooks/useScrollSpy'
 
-export function ControlRoomLayout({ children }) {
+const SECTION_IDS = NAV_DEPARTMENTS.map((d) => d.id)
+
+export function ControlRoomLayout({ health, children }) {
+  const { activeId, isScrolled } = useScrollSpy(SECTION_IDS, 140)
+
   return (
     <div className="min-h-screen bg-[#0F1115] text-[#E8F0F5]">
-      <header className="sticky top-0 z-40 border-b border-[#3A434D] bg-[#15181A]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-3.5">
-          <div className="flex items-center gap-3">
-            <BrandEmblem />
-            <div>
-              <p className="text-xs font-semibold tracking-[0.22em] text-[#BFD5E8]">
-                FACTORYFLOW OS
-              </p>
-              <p className="text-[11px] text-[#8C939C]">
-                AUTOMOBILE MANUFACTURING CONTROL SYSTEM
-              </p>
-            </div>
-          </div>
-          <span className="rounded border border-[#3A434D] bg-[#1D2126] px-2.5 py-1 font-mono text-xs text-[#BFD5E8]">
-            PHASE 1 // FOUNDATION
-          </span>
-        </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-6 py-12">{children}</main>
+      <Navbar activeId={activeId} isScrolled={isScrolled} health={health} />
+      <main>{children}</main>
+      <footer className="border-t border-[#3A434D] bg-[#0F1115] px-4 py-6 text-center font-mono text-[11px] text-[#8C939C]">
+        FACTORYFLOW OS // AUTOMOBILE MANUFACTURING CONTROL SYSTEM // POSTGRESQL + PGVECTOR READY
+      </footer>
     </div>
   )
 }
