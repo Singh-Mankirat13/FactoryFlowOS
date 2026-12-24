@@ -1,8 +1,8 @@
 # FactoryFlow OS — Development Progress Log
 
 **Repository:** `https://github.com/Singh-Mankirat13/FactoryFlowOS.git`
-**Current Phase:** Phase 8 — Employee Management (Completed)
-**Next Phase:** Phase 9 — AI Knowledge Centre (RAG)
+**Current Phase:** Phase 9 — AI Knowledge Centre / RAG (Completed)
+**Next Phase:** Phase 10 — Frontend–Backend Integration
 
 ---
 
@@ -16,8 +16,9 @@
 - [x] **Phase 5:** Inventory Backend & Stock Movement Auditing (Commit: `0e87641`)
 - [x] **Phase 6:** Supplier Backend & Price Comparison (Commit: `2fe8a52`)
 - [x] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger (Commit: `7891d94`)
-- [x] **Phase 8:** Employee Management, Attendance & Performance Metrics
-- [ ] **Phase 9:** AI Knowledge Centre (RAG Pipeline + pgvector)
+- [x] **Phase 8:** Employee Management, Attendance & Performance Metrics (Commit: `b24e5bc`)
+- [x] **Phase 9:** AI Knowledge Centre (RAG Pipeline + pgvector)
+- [ ] **Phase 10:** Full Frontend–Backend Integration
 - [ ] **Phase 5:** Inventory Backend & Stock Movement Auditing
 - [ ] **Phase 6:** Supplier Backend & Price Comparison
 - [ ] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger
@@ -159,6 +160,23 @@
 
 ### 2. Tests & Verification Run
 - `pytest -v`: **12 passed / 0 failed** (`tests/test_employees.py` verified department RBAC, user linkage, self-attendance vs 403 cross-employee protection, and balanced output scoring over raw overtime hours).
+
+---
+
+## Phase 9 Findings & Verification
+
+### 1. Implemented Functionality
+- **Modular Python RAG Pipeline (`app/services/rag/*`):**
+  - `extractor.py`: Format/size validation and text extraction for `PDF` (`pypdf`), `DOCX` (`python-docx`), and `TXT`.
+  - `chunker.py`: Sliding-window paragraph/sentence chunker preserving detected section labels.
+  - `embeddings.py`: Configurable embedding provider (`openai`, `gemini`, `ollama`, or `local_deterministic` feature-hashing vector fallback).
+  - `llm.py`: Configurable grounded synthesis (`openai`, `gemini`, `ollama`, or unfabricated `retrieval_fallback` / `provider_error`).
+  - `pipeline.py` & `knowledge_repository.py`: Stores chunk vectors in PostgreSQL `pgvector` and enforces `access_scope` filtering (`All Staff`, `Managers+`, `Owner / Admin`) inside SQL before vector similarity ranking.
+- **Knowledge API (`/api/v1/knowledge/*`):** Upload/list/delete documents and query with citations + similarity scores.
+
+### 2. Tests & Verification Run
+- `pytest -v`: **13 passed / 0 failed** (`tests/test_rag.py` verified PDF/DOCX/TXT ingestion, invalid format/empty rejections, strict RBAC document isolation, irrelevant missing-evidence responses, and mocked OpenAI + error-fallback behavior).
+
 
 
 
