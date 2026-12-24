@@ -21,6 +21,39 @@ FactoryFlow OS is a full-stack, PostgreSQL-backed single-page business managemen
 - **AI / RAG:** Custom Python extraction, chunking, embedding, and retrieval pipeline with configurable LLM providers (`OpenAI`, `Gemini`, `Ollama`)
 - **Infrastructure:** Docker, Docker Compose, environment configuration
 
+## Quickstart
+
+### Option A: Docker Compose
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+- Frontend: `http://localhost:5173`
+- Backend API / Docs: `http://localhost:8000/api/v1/docs`
+- Health Check: `http://localhost:8000/api/v1/health`
+
+### Option B: Local Windows Development (Without Docker)
+
+1. Copy `.env.example` to `.env` and fill in secrets / API keys if needed.
+2. Bootstrap local user-space PostgreSQL 17 + `pgvector`:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\setup_local_postgres.ps1
+   ```
+3. Start the backend:
+   ```powershell
+   cd backend
+   .\.venv\Scripts\python.exe -m alembic upgrade head
+   .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+   ```
+4. Start the frontend:
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
 ## Documentation
 
 - [System Architecture](docs/ARCHITECTURE.md)

@@ -1,0 +1,57 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: factoryflow_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-factoryflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-factoryflow_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-factoryflow_os}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init_pgvector.sql:/docker-entrypoint-initdb.d/01-pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-factoryflow} -d ${POSTGRES_DB:-factoryflow_os}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: factoryflow_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-factoryflow}:${POSTGRES_PASSWORD:-factoryflow_dev_password}@db:5432/${POSTGRES_DB:-factoryflow_os}
+      SECRET_KEY: ${SECRET_KEY:-replace-with-a-cryptographically-random-64-char-secret-key}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local_deterministic}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/storage/uploads:/app/storage/uploads
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api/v1}
+    container_name: factoryflow_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  pgdata:
