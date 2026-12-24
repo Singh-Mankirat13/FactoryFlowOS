@@ -1,8 +1,8 @@
 # FactoryFlow OS — Development Progress Log
 
 **Repository:** `https://github.com/Singh-Mankirat13/FactoryFlowOS.git`
-**Current Phase:** Phase 4 — Database Design (Completed)
-**Next Phase:** Phase 5 — Inventory Backend
+**Current Phase:** Phase 5 — Inventory Backend (Completed)
+**Next Phase:** Phase 6 — Supplier Backend
 
 ---
 
@@ -12,8 +12,8 @@
 - [x] **Phase 1:** Foundation (Frontend, Backend, PostgreSQL + pgvector, Health Check, Docker) (Commit: `87844ae`)
 - [x] **Phase 2:** Frontend Industrial HUD Design (All 7 Departments + Sticky Navbar) (Commit: `f798b07`)
 - [x] **Phase 3:** Authentication & Role-Based Access Control (Commit: `cb95e3f`)
-- [x] **Phase 4:** Relational & Vector Database Schema + Alembic Migrations
-- [ ] **Phase 5:** Inventory Backend & Stock Movement Auditing
+- [x] **Phase 4:** Relational & Vector Database Schema + Alembic Migrations (Commit: `ad1624c`)
+- [ ] **Phase 5 & 6:** Inventory and Supplier Backend APIs (Phase 5 complete, Phase 6 next)
 - [ ] **Phase 5:** Inventory Backend & Stock Movement Auditing
 - [ ] **Phase 6:** Supplier Backend & Price Comparison
 - [ ] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger
@@ -110,6 +110,18 @@
 - `alembic upgrade head`: Applied `20261224_0003 (head)` cleanly.
 - `pytest -v`: **8 passed / 0 failed** (`tests/test_schema.py` verified all 16 tables, indexes, `CHECK (quantity >= 0)`, FK integrity, exact `Decimal` precision, and `pgvector` cosine distance query).
 - `python -m app.db.seed` (executed twice): Confirmed idempotent seeding.
+
+---
+
+## Phase 5 Findings & Verification
+
+### 1. Implemented Functionality
+- **Inventory & Movement API (`/api/v1/inventory/*`):** Implemented category listing/creation, SKU search, `Healthy` / `Low` / `Critical` filtering, quantity sorting, `/low-stock`, SKU create/update/delete, and `/movements` audit history.
+- **Transactional Safety:** Row-level `SELECT ... FOR UPDATE` locking (`of=InventoryItem` fix for PostgreSQL outer-join rule), negative-stock rejection (`409 Conflict`), and atomic `StockMovement` logging on every creation, direct quantity update, restock, consumption, and audit adjustment.
+
+### 2. Tests & Verification Run
+- `pytest -v`: **9 passed / 0 failed** (verified RBAC enforcement across `Employee`, `Manager`, `Administrator`, negative stock prevention, filtering/sorting, and movement audit records).
+
 
 
 
