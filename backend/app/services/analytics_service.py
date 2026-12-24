@@ -3,7 +3,6 @@ from decimal import Decimal
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
-from app.models.department import Department, Employee, EmployeePerformance
 from app.models.inventory import InventoryCategory, InventoryItem
 from app.models.order import (
     FinancialTransaction,
@@ -17,7 +16,6 @@ from app.models.supplier import Supplier, SupplierProduct
 from app.schemas.analytics import (
     AnalyticsOverviewResponse,
     CategoryConsumptionPoint,
-    EmployeePerformancePoint,
     FinancialTrendPoint,
     OrderStatusCount,
     ProductionTrendPoint,
@@ -26,7 +24,7 @@ from app.schemas.analytics import (
 
 
 class AnalyticsService:
-    """PostgreSQL-backed aggregations for revenue, expenses, production, consumption, suppliers, and staff."""
+    """PostgreSQL-backed analytics aggregations (simplified in Step 6 for confirmed purchase orders)."""
 
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -37,7 +35,6 @@ class AnalyticsService:
             production_and_orders=self._production_and_orders(),
             inventory_consumption=self._inventory_consumption(),
             supplier_expenditure=self._supplier_expenditure(),
-            employee_performance=self._employee_performance(),
             order_status_breakdown=self._order_status_breakdown(),
         )
 
@@ -183,48 +180,6 @@ class AnalyticsService:
             )
             for s in suppliers
         ]
-
-    def _employee_performance(self) -> list[EmployeePerformancePoint]:
-        latest_sub = (
-            select(
-                EmployeePerformance.employee_id,
-                func.max(EmployeePerformance.period_month).label("latest_month"),
-            )
-            .group_by(EmployeePerformance.employee_id)
-            .subquery()
-        )
-
-        rows = self.db.execute(
-            select(Employee, Department.name, EmployeePerformance)
-            .join(Department, Employee.department_id == Department.id)
-            .join(latest_sub, latest_sub.c.employee_id == Employee.id)
-            .join(
-                EmployeePerformance,
-                (EmployeePerformance.employee_id == Employee.id)
-                & (EmployeePerformance.period_month == latest_sub.c.latest_month),
-            )
-            .order_by(EmployeePerformance.output_score.desc())
-        ).all()
-
-        results: list[EmployeePerformancePoint] = []
-        for emp, dept_name, perf in rows:
-            comp_rate = (
-                (Decimal(perf.tasks_completed) / Decimal(perf.tasks_assigned) * Decimal("100"))
-                if perf.tasks_assigned > 0
-                else Decimal("100.00")
-            ).quantize(Decimal("0.01"))
-            results.append(
-                EmployeePerformancePoint(
-                    employee_code=emp.employee_code,
-                    name=emp.full_name,
-                    department=dept_name,
-                    output_score=perf.output_score,
-                    task_completion_rate=comp_rate,
-                    defect_free_yield=perf.defect_free_yield,
-                    hours_logged=perf.hours_logged,
-                )
-            )
-        return results
 
     def _order_status_breakdown(self) -> list[OrderStatusCount]:
         rows = self.db.execute(

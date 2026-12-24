@@ -65,7 +65,7 @@ def get_supplier(
 )
 def create_supplier(
     payload: SupplierCreate,
-    _: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    _: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> SupplierResponse:
     return SupplierService(db).create_supplier(payload)
@@ -79,7 +79,7 @@ def create_supplier(
 def update_supplier(
     supplier_id: uuid.UUID,
     payload: SupplierUpdate,
-    _: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    _: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> SupplierResponse:
     return SupplierService(db).update_supplier(supplier_id, payload)
@@ -94,7 +94,7 @@ def update_supplier(
 def add_supplier_product(
     supplier_id: uuid.UUID,
     payload: SupplierProductCreate,
-    _: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    _: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> SupplierProductResponse:
     return SupplierService(db).add_supplier_product(supplier_id, payload)
@@ -109,7 +109,7 @@ def update_supplier_product(
     supplier_id: uuid.UUID,
     product_id: uuid.UUID,
     payload: SupplierProductUpdate,
-    _: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    _: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> SupplierProductResponse:
     return SupplierService(db).update_supplier_product(supplier_id, product_id, payload)

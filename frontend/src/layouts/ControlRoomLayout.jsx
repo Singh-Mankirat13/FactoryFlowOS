@@ -4,7 +4,7 @@ import { useScrollSpy } from '../hooks/useScrollSpy'
 
 const SECTION_IDS = NAV_DEPARTMENTS.map((d) => d.id)
 
-export function ControlRoomLayout({ health, user, onOpenAuth, onLogout, children }) {
+export function ControlRoomLayout({ user, onOpenAuth, onLogout, children }) {
   const { activeId, isScrolled } = useScrollSpy(SECTION_IDS, 140)
 
   return (
@@ -12,14 +12,13 @@ export function ControlRoomLayout({ health, user, onOpenAuth, onLogout, children
       <Navbar
         activeId={activeId}
         isScrolled={isScrolled}
-        health={health}
         user={user}
         onOpenAuth={onOpenAuth}
         onLogout={onLogout}
       />
       <main>{children}</main>
-      <footer className="border-t border-[#3A434D] bg-[#0F1115] px-4 py-6 text-center font-mono text-[11px] text-[#8C939C]">
-        FACTORYFLOW OS // AUTOMOBILE MANUFACTURING CONTROL SYSTEM // POSTGRESQL + PGVECTOR LIVE
+      <footer className="border-t border-[#3A434D] bg-[#0F1115] px-4 py-6 text-center text-xs text-[#8C939C]">
+        FactoryFlow OS — Workshop Stock, Suppliers &amp; Material Orders
       </footer>
     </div>
   )

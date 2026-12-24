@@ -6,12 +6,10 @@ export const NAV_DEPARTMENTS = [
   { id: 'inventory', label: 'Inventory' },
   { id: 'suppliers', label: 'Suppliers' },
   { id: 'orders', label: 'Orders' },
-  { id: 'ai-knowledge', label: 'AI Knowledge' },
-  { id: 'employees', label: 'Employees' },
   { id: 'analytics', label: 'Analytics' },
 ]
 
-export function Navbar({ activeId, isScrolled, health, user, onOpenAuth, onLogout }) {
+export function Navbar({ activeId, isScrolled, user, onOpenAuth, onLogout }) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   const handleNavigate = (id) => {
@@ -37,17 +35,12 @@ export function Navbar({ activeId, isScrolled, health, user, onOpenAuth, onLogou
           className="flex shrink-0 items-center gap-3 text-left"
         >
           <BrandEmblem className="h-7 w-7" />
-          <div>
-            <span className="block font-mono text-xs font-semibold tracking-[0.22em] text-[#E8F0F5]">
-              FACTORYFLOW OS
-            </span>
-            <span className="hidden font-mono text-[10px] tracking-[0.14em] text-[#8C939C] xl:block">
-              AUTOMOTIVE WORKSHOP HUD
-            </span>
-          </div>
+          <span className="block font-mono text-xs font-semibold tracking-[0.22em] text-[#E8F0F5]">
+            FACTORYFLOW OS
+          </span>
         </button>
 
-        <nav className="hidden items-center gap-1 lg:flex" aria-label="Department Navigation">
+        <nav className="hidden items-center gap-1 lg:flex" aria-label="Workshop Navigation">
           {NAV_DEPARTMENTS.map((dept) => {
             const isActive = activeId === dept.id
             return (
@@ -55,7 +48,7 @@ export function Navbar({ activeId, isScrolled, health, user, onOpenAuth, onLogou
                 key={dept.id}
                 type="button"
                 onClick={() => handleNavigate(dept.id)}
-                className={`relative rounded-[2px] px-2.5 py-1.5 font-mono text-xs tracking-wider transition ${
+                className={`relative rounded-[2px] px-3 py-1.5 font-mono text-xs tracking-wider transition ${
                   isActive
                     ? 'border border-[#627383] bg-[#2C3239]/90 text-[#BFD5E8]'
                     : 'border border-transparent text-[#8C939C] hover:border-[#3A434D] hover:bg-[#1D2126]/60 hover:text-[#E8F0F5]'
@@ -68,22 +61,11 @@ export function Navbar({ activeId, isScrolled, health, user, onOpenAuth, onLogou
         </nav>
 
         <div className="flex items-center gap-2">
-          <div className="hidden items-center gap-1.5 rounded-[2px] border border-[#3A434D] bg-[#15181A]/90 px-2.5 py-1 font-mono text-[11px] xl:flex">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                health?.database === 'connected' ? 'bg-[#4F9A76]' : 'bg-[#C69C53]'
-              }`}
-            />
-            <span className="text-[#BFD5E8]">
-              {health?.database === 'connected' ? 'DB ONLINE' : 'DB CHECK'}
-            </span>
-          </div>
-
           {user ? (
             <div className="flex items-center gap-2">
               <div className="hidden rounded-[2px] border border-[#3A434D] bg-[#15181A]/90 px-2.5 py-1 font-mono text-[11px] sm:block">
-                <span className="text-[#E8F0F5]">{user.full_name.split(' ')[0]}</span>
-                <span className="ml-1.5 text-[#BFD5E8]">[{user.role}]</span>
+                <span className="text-[#E8F0F5]">{user.full_name}</span>
+                <span className="ml-1.5 text-[#BFD5E8]">({user.role})</span>
               </div>
               <button
                 type="button"
@@ -116,7 +98,7 @@ export function Navbar({ activeId, isScrolled, health, user, onOpenAuth, onLogou
 
       {mobileOpen && (
         <div className="border-t border-[#3A434D] bg-[#15181A]/95 px-4 py-3 backdrop-blur-md lg:hidden">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {NAV_DEPARTMENTS.map((dept) => {
               const isActive = activeId === dept.id
               return (

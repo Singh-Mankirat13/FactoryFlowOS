@@ -13,10 +13,10 @@ router = APIRouter(prefix="/analytics", tags=["Business Analytics"])
 @router.get(
     "/overview",
     response_model=AnalyticsOverviewResponse,
-    summary="Compute historical business, production, consumption, supplier, and workforce analytics from PostgreSQL",
+    summary="Compute workshop spending and order analytics from PostgreSQL",
 )
 def get_analytics_overview(
-    _: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    _: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> AnalyticsOverviewResponse:
     return AnalyticsService(db).get_overview()

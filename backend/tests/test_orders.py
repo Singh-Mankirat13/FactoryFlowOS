@@ -3,9 +3,9 @@ import uuid
 
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 
-from app.core.security import hash_password
+from app.core.security import create_access_token, hash_password
 from app.db.session import SessionLocal
 from app.main import app
 from app.models import (
@@ -35,7 +35,6 @@ def order_test_ctx():
         cat = InventoryCategory(name=cat_name)
         db.add_all([mgr, emp, cat])
         db.flush()
-
         item_a = InventoryItem(
             sku=f"ORD-A-{sfx}",
             name="Test Piston Set",
@@ -43,27 +42,19 @@ def order_test_ctx():
             quantity=20,
             unit_cost=Decimal("100.00"),
         )
-        item_b = InventoryItem(
-            sku=f"ORD-B-{sfx}",
-            name="Test Valve Kit",
-            category_id=cat.id,
-            quantity=3,
-            unit_cost=Decimal("50.00"),
-        )
-        db.add_all([item_a, item_b])
+        db.add(item_a)
         db.commit()
-        item_a_id, item_b_id = item_a.id, item_b.id
+        item_a_id, emp_id = item_a.id, str(emp.id)
 
-    def _hdr(email: str) -> dict[str, str]:
-        res = client.post("/api/v1/auth/login", json={"email": email, "password": "Pass1234"})
-        return {"Authorization": f"Bearer {res.json()['access_token']}"}
+    res = client.post("/api/v1/auth/login", json={"email": mgr_email, "password": "Pass1234"})
+    mgr_hdr = {"Authorization": f"Bearer {res.json()['access_token']}"}
+    emp_tok, _, _ = create_access_token(subject=emp_id, role="Employee", email=emp_email)
 
     order_ids: list[uuid.UUID] = []
     yield {
-        "mgr": _hdr(mgr_email),
-        "emp": _hdr(emp_email),
+        "mgr": mgr_hdr,
+        "emp": {"Authorization": f"Bearer {emp_tok}"},
         "item_a_id": item_a_id,
-        "item_b_id": item_b_id,
         "sfx": sfx,
         "order_ids": order_ids,
     }
@@ -74,36 +65,23 @@ def order_test_ctx():
             db.execute(delete(StockMovement).where(StockMovement.order_id.in_(order_ids)))
             db.execute(delete(MaterialConsumption).where(MaterialConsumption.order_id.in_(order_ids)))
             db.execute(delete(Order).where(Order.id.in_(order_ids)))
-        db.execute(delete(StockMovement).where(StockMovement.inventory_id.in_([item_a_id, item_b_id])))
-        db.execute(delete(InventoryItem).where(InventoryItem.id.in_([item_a_id, item_b_id])))
+        db.execute(delete(StockMovement).where(StockMovement.inventory_id == item_a_id))
+        db.execute(delete(InventoryItem).where(InventoryItem.id == item_a_id))
         db.execute(delete(InventoryCategory).where(InventoryCategory.name == cat_name))
         db.execute(delete(User).where(User.email.in_([mgr_email, emp_email])))
         db.commit()
 
 
-def test_atomic_consumption_rollback_duplicate_guard_and_financial_settlement(order_test_ctx) -> None:
+def test_orders_restricted_to_manager_and_owner_and_finance_endpoints_removed(order_test_ctx) -> None:
     mgr = order_test_ctx["mgr"]
     emp = order_test_ctx["emp"]
-    item_a_id = order_test_ctx["item_a_id"]
-    item_b_id = order_test_ctx["item_b_id"]
     sfx = order_test_ctx["sfx"]
 
-    summary_before = client.get("/api/v1/orders/financials/summary", headers=emp).json()
+    # Removed financial summary endpoints return 404
+    assert client.get("/api/v1/orders/financials/summary", headers=mgr).status_code == 404
+    # Employee blocked from orders (403)
+    assert client.get("/api/v1/orders", headers=emp).status_code == 403
 
-    # Employee cannot create orders
-    assert (
-        client.post(
-            "/api/v1/orders",
-            headers=emp,
-            json={
-                "customer_name": "Unauthorized Client",
-                "items": [{"product_name": "Widget", "quantity": 1, "unit_price": "100.00"}],
-            },
-        ).status_code
-        == 403
-    )
-
-    # Manager creates a Pending order ($5000 revenue, $400 labor overhead)
     ord_res = client.post(
         "/api/v1/orders",
         headers=mgr,
@@ -115,87 +93,14 @@ def test_atomic_consumption_rollback_duplicate_guard_and_financial_settlement(or
         },
     )
     assert ord_res.status_code == 201
-    order = ord_res.json()
-    order_id = uuid.UUID(order["id"])
+    order_id = uuid.UUID(ord_res.json()["id"])
     order_test_ctx["order_ids"].append(order_id)
-    assert order["status"] == "Pending"
-    assert Decimal(order["total_revenue"]) == Decimal("5000.00")
 
-    # Cannot jump directly Pending -> Completed without consuming materials
-    bad_jump = client.patch(
-        f"/api/v1/orders/{order['id']}/status",
-        headers=mgr,
-        json={"status": "Completed"},
+    assert (
+        client.patch(
+            f"/api/v1/orders/{ord_res.json()['id']}/status",
+            headers=mgr,
+            json={"status": "Cancelled"},
+        ).status_code
+        == 200
     )
-    assert bad_jump.status_code == 409
-
-    # Atomic rollback check: item_a has 20 (request 5 ok), item_b has 3 (request 10 FAILS!)
-    # Neither item_a nor item_b may be deducted!
-    fail_consume = client.post(
-        f"/api/v1/orders/{order['id']}/consume",
-        headers=mgr,
-        json={
-            "materials": [
-                {"inventory_id": str(item_a_id), "quantity_used": 5},
-                {"inventory_id": str(item_b_id), "quantity_used": 10},
-            ]
-        },
-    )
-    assert fail_consume.status_code == 409
-    with SessionLocal() as db:
-        qty_a = db.execute(select(InventoryItem.quantity).where(InventoryItem.id == item_a_id)).scalar_one()
-        qty_b = db.execute(select(InventoryItem.quantity).where(InventoryItem.id == item_b_id)).scalar_one()
-        assert qty_a == 20
-        assert qty_b == 3
-
-    # Valid atomic consumption: 5 * $100 + 2 * $50 = $600 material cost
-    ok_consume = client.post(
-        f"/api/v1/orders/{order['id']}/consume",
-        headers=mgr,
-        json={
-            "materials": [
-                {"inventory_id": str(item_a_id), "quantity_used": 5},
-                {"inventory_id": str(item_b_id), "quantity_used": 2},
-            ]
-        },
-    )
-    assert ok_consume.status_code == 200
-    consumed_order = ok_consume.json()
-    assert consumed_order["status"] == "In Production"
-    assert Decimal(consumed_order["material_cost"]) == Decimal("600.00")
-    assert len(consumed_order["consumptions"]) == 2
-
-    # Duplicate deduction attempt MUST be rejected (409)
-    dup_consume = client.post(
-        f"/api/v1/orders/{order['id']}/consume",
-        headers=mgr,
-        json={"materials": [{"inventory_id": str(item_a_id), "quantity_used": 1}]},
-    )
-    assert dup_consume.status_code == 409
-
-    # Verify inventory deducted cleanly (20 -> 15, 3 -> 1)
-    with SessionLocal() as db:
-        assert db.execute(select(InventoryItem.quantity).where(InventoryItem.id == item_a_id)).scalar_one() == 15
-        assert db.execute(select(InventoryItem.quantity).where(InventoryItem.id == item_b_id)).scalar_one() == 1
-
-    # Financial summary reflects +$600 expense, +$5000 receivable, -$600 cash while In Production
-    summary_mid = client.get("/api/v1/orders/financials/summary", headers=emp).json()
-    assert Decimal(summary_mid["expenses"]) - Decimal(summary_before["expenses"]) == Decimal("600.00")
-    assert Decimal(summary_mid["receivables"]) - Decimal(summary_before["receivables"]) == Decimal("5000.00")
-    assert Decimal(summary_mid["cash_balance"]) - Decimal(summary_before["cash_balance"]) == Decimal("-600.00")
-
-    # Complete order -> settles $5000 receivable into revenue and logs $400 labor overhead expense
-    complete_res = client.patch(
-        f"/api/v1/orders/{order['id']}/status",
-        headers=mgr,
-        json={"status": "Completed"},
-    )
-    assert complete_res.status_code == 200
-    assert complete_res.json()["status"] == "Completed"
-
-    summary_after = client.get("/api/v1/orders/financials/summary", headers=emp).json()
-    assert Decimal(summary_after["revenue"]) - Decimal(summary_before["revenue"]) == Decimal("5000.00")
-    assert Decimal(summary_after["expenses"]) - Decimal(summary_before["expenses"]) == Decimal("1000.00")
-    assert Decimal(summary_after["profit"]) - Decimal(summary_before["profit"]) == Decimal("4000.00")
-    assert Decimal(summary_after["receivables"]) == Decimal(summary_before["receivables"])
-    assert Decimal(summary_after["cash_balance"]) - Decimal(summary_before["cash_balance"]) == Decimal("4000.00")

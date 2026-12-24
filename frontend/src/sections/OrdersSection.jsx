@@ -17,7 +17,6 @@ export function OrdersSection({
   user,
   orders,
   inventory,
-  financials,
   loading,
   error,
   onRefresh,
@@ -134,10 +133,8 @@ export function OrdersSection({
   return (
     <section id="orders" className="mx-auto max-w-[1440px] scroll-mt-16 px-4 py-14 sm:px-6">
       <HudSectionHeader
-        code="DEPT // 03"
-        title="Orders, Material Consumption & Financial Ledger"
-        subtitle="Create work orders, execute atomic PostgreSQL BOM deductions, and monitor backend-calculated P&L and liquidity."
-        badgeText={user ? 'POSTGRESQL LIVE' : undefined}
+        title="Orders"
+        subtitle="Manage supplier material orders and confirm deliveries."
         action={
           canManage ? (
             <button
@@ -156,52 +153,13 @@ export function OrdersSection({
       />
 
       {!user ? (
-        <AuthPromptState department="ORDERS & LEDGER" onOpenAuth={onOpenAuth} />
+        <AuthPromptState sectionName="orders" onOpenAuth={onOpenAuth} />
       ) : error ? (
         <div className="rounded-[3px] border border-[#B85C5C]/60 bg-[#B85C5C]/10 p-5 font-mono text-xs text-[#E59898]">
           Error loading orders: {error}
         </div>
       ) : (
         <>
-          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-            <div className="hud-panel rounded-[3px] p-3.5">
-              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Revenue</p>
-              <p className="mt-1.5 font-mono text-lg text-[#BFD5E8]">
-                ${Number(financials?.revenue || 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="hud-panel rounded-[3px] p-3.5">
-              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Expenses</p>
-              <p className="mt-1.5 font-mono text-lg text-[#E5C17B]">
-                ${Number(financials?.expenses || 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="hud-panel rounded-[3px] p-3.5">
-              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Net Profit</p>
-              <p className="mt-1.5 font-mono text-lg text-[#8FD4B0]">
-                ${Number(financials?.profit || 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="hud-panel rounded-[3px] p-3.5">
-              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Cash Balance</p>
-              <p className="mt-1.5 font-mono text-lg text-[#E8F0F5]">
-                ${Number(financials?.cash_balance || 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="hud-panel rounded-[3px] p-3.5">
-              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Receivables</p>
-              <p className="mt-1.5 font-mono text-lg text-[#BFD5E8]">
-                ${Number(financials?.receivables || 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="hud-panel rounded-[3px] p-3.5">
-              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Payables</p>
-              <p className="mt-1.5 font-mono text-lg text-[#E59898]">
-                ${Number(financials?.payables || 0).toLocaleString()}
-              </p>
-            </div>
-          </div>
-
           <div className="mb-4 flex flex-wrap gap-2">
             {['All', 'Pending', 'In Production', 'Completed', 'Cancelled'].map((st) => (
               <button

@@ -1,13 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { ControlRoomLayout } from './layouts/ControlRoomLayout'
-import { useHealthCheck } from './hooks/useHealthCheck'
 import {
   analyticsApi,
   authApi,
-  employeesApi,
   getStoredToken,
   inventoryApi,
-  knowledgeApi,
   onUnauthorized,
   ordersApi,
   setStoredToken,
@@ -19,13 +16,9 @@ import { DashboardSection } from './sections/DashboardSection'
 import { InventorySection } from './sections/InventorySection'
 import { SuppliersSection } from './sections/SuppliersSection'
 import { OrdersSection } from './sections/OrdersSection'
-import { AiKnowledgeSection } from './sections/AiKnowledgeSection'
-import { EmployeesSection } from './sections/EmployeesSection'
 import { AnalyticsSection } from './sections/AnalyticsSection'
 
 export function App() {
-  const { health } = useHealthCheck()
-
   const [user, setUser] = useState(null)
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -38,10 +31,6 @@ export function App() {
   const [movements, setMovements] = useState([])
   const [suppliers, setSuppliers] = useState([])
   const [orders, setOrders] = useState([])
-  const [financials, setFinancials] = useState(null)
-  const [documents, setDocuments] = useState([])
-  const [employees, setEmployees] = useState([])
-  const [departments, setDepartments] = useState([])
   const [analytics, setAnalytics] = useState(null)
 
   const notify = useCallback((type, message) => {
@@ -62,17 +51,13 @@ export function App() {
     setMovements([])
     setSuppliers([])
     setOrders([])
-    setFinancials(null)
-    setDocuments([])
-    setEmployees([])
-    setDepartments([])
     setAnalytics(null)
   }, [])
 
   useEffect(() => {
     onUnauthorized(() => {
       clearSessionState()
-      notify('error', 'Session expired or revoked. Please sign in again.')
+      notify('error', 'Session expired. Please sign in again.')
     })
   }, [clearSessionState, notify])
 
@@ -86,14 +71,10 @@ export function App() {
       inventoryApi.listMovements(20),
       suppliersApi.list(),
       ordersApi.list(),
-      ordersApi.getFinancialSummary(),
-      knowledgeApi.listDocuments(),
-      employeesApi.listDepartments(),
-      employeesApi.listEmployees(),
       analyticsApi.getOverview(),
     ])
 
-    const [catRes, invRes, movRes, supRes, ordRes, finRes, docRes, deptRes, empRes, anaRes] = results
+    const [catRes, invRes, movRes, supRes, ordRes, anaRes] = results
 
     if (catRes.status === 'fulfilled') setCategories(catRes.value)
     if (invRes.status === 'fulfilled') setInventory(invRes.value)
@@ -105,14 +86,6 @@ export function App() {
 
     if (ordRes.status === 'fulfilled') setOrders(ordRes.value)
     else nextErrors.orders = ordRes.reason?.message
-    if (finRes.status === 'fulfilled') setFinancials(finRes.value)
-
-    if (docRes.status === 'fulfilled') setDocuments(docRes.value)
-    else nextErrors.knowledge = docRes.reason?.message
-
-    if (deptRes.status === 'fulfilled') setDepartments(deptRes.value)
-    if (empRes.status === 'fulfilled') setEmployees(empRes.value)
-    else nextErrors.employees = empRes.reason?.message
 
     if (anaRes.status === 'fulfilled') setAnalytics(anaRes.value)
     else {
@@ -148,10 +121,10 @@ export function App() {
     try {
       await authApi.logout()
     } catch {
-      // Token may already be expired; still clear local session cleanly
+      // Session cleanup still proceeds
     }
     clearSessionState()
-    notify('success', 'Signed out and revoked JWT session.')
+    notify('success', 'Signed out.')
   }
 
   const handleJumpTo = (sectionId) => {
@@ -160,7 +133,6 @@ export function App() {
 
   return (
     <ControlRoomLayout
-      health={health}
       user={user}
       onOpenAuth={() => setAuthModalOpen(true)}
       onLogout={handleLogout}
@@ -171,8 +143,6 @@ export function App() {
         inventory={inventory}
         suppliers={suppliers}
         orders={orders}
-        financials={financials}
-        health={health}
         onJumpTo={handleJumpTo}
         onOpenAuth={() => setAuthModalOpen(true)}
       />
@@ -204,30 +174,8 @@ export function App() {
         user={user}
         orders={orders}
         inventory={inventory}
-        financials={financials}
         loading={loadingData}
         error={errors.orders}
-        onRefresh={loadAllDepartments}
-        onNotify={notify}
-        onOpenAuth={() => setAuthModalOpen(true)}
-      />
-
-      <AiKnowledgeSection
-        user={user}
-        documents={documents}
-        loading={loadingData}
-        error={errors.knowledge}
-        onRefresh={loadAllDepartments}
-        onNotify={notify}
-        onOpenAuth={() => setAuthModalOpen(true)}
-      />
-
-      <EmployeesSection
-        user={user}
-        employees={employees}
-        departments={departments}
-        loading={loadingData}
-        error={errors.employees}
         onRefresh={loadAllDepartments}
         onNotify={notify}
         onOpenAuth={() => setAuthModalOpen(true)}

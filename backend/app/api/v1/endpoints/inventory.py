@@ -44,7 +44,7 @@ def list_categories(
 )
 def create_category(
     payload: CategoryCreate,
-    _: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    _: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> CategoryResponse:
     cat = InventoryService(db).create_category(payload)
@@ -108,7 +108,7 @@ def get_inventory_item(
 )
 def create_inventory_item(
     payload: InventoryCreate,
-    actor: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    actor: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> InventoryResponse:
     return InventoryService(db).create_item(payload, actor=actor)
@@ -122,7 +122,7 @@ def create_inventory_item(
 def update_inventory_item(
     item_id: uuid.UUID,
     payload: InventoryUpdate,
-    actor: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    actor: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> InventoryResponse:
     return InventoryService(db).update_item(item_id, payload, actor=actor)
@@ -137,7 +137,7 @@ def update_inventory_item(
 def record_stock_movement(
     item_id: uuid.UUID,
     payload: StockMovementCreate,
-    actor: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR, UserRole.MANAGER)),
+    actor: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> StockMovementResponse:
     return InventoryService(db).record_movement(item_id, payload, actor=actor)
@@ -146,11 +146,11 @@ def record_stock_movement(
 @router.delete(
     "/{item_id}",
     response_model=MessageResponse,
-    summary="Delete an unused inventory SKU (Owner / Administrator)",
+    summary="Delete an unused inventory item (Manager or Owner)",
 )
 def delete_inventory_item(
     item_id: uuid.UUID,
-    _: User = Depends(require_roles(UserRole.OWNER, UserRole.ADMINISTRATOR)),
+    _: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
     db: Session = Depends(get_db),
 ) -> MessageResponse:
     InventoryService(db).delete_item(item_id)

@@ -30,16 +30,6 @@ class SupplierSpendPoint(BaseModel):
     catalog_skus: int
 
 
-class EmployeePerformancePoint(BaseModel):
-    employee_code: str
-    name: str
-    department: str
-    output_score: Decimal
-    task_completion_rate: Decimal
-    defect_free_yield: Decimal
-    hours_logged: Decimal
-
-
 class OrderStatusCount(BaseModel):
     status: str
     count: int
@@ -50,5 +40,4 @@ class AnalyticsOverviewResponse(BaseModel):
     production_and_orders: list[ProductionTrendPoint]
     inventory_consumption: list[CategoryConsumptionPoint]
     supplier_expenditure: list[SupplierSpendPoint]
-    employee_performance: list[EmployeePerformancePoint]
     order_status_breakdown: list[OrderStatusCount]

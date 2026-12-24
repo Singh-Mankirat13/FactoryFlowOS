@@ -12,6 +12,7 @@ from app.models.user import User, UserRole
 from app.repositories.user_repository import UserRepository
 
 bearer_scheme = HTTPBearer(auto_error=False)
+ALLOWED_APP_ROLES = {UserRole.OWNER, UserRole.MANAGER}
 
 
 def get_token_claims(
@@ -44,7 +45,7 @@ def get_current_user(
     claims: dict = Depends(get_token_claims),
     db: Session = Depends(get_db),
 ) -> User:
-    """Resolve authenticated, non-revoked, active User from validated JWT claims."""
+    """Resolve authenticated, non-revoked, active Manager/Owner user from JWT claims."""
     repo = UserRepository(db)
     if repo.is_token_revoked(claims["jti"]):
         raise HTTPException(
@@ -68,11 +69,16 @@ def get_current_user(
             detail="User account not found or inactive.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if user.role not in ALLOWED_APP_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access restricted to Manager and Owner accounts.",
+        )
     return user
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[[User], User]:
-    """Dependency factory enforcing backend RBAC permissions for protected endpoints."""
+    """Dependency factory enforcing backend role permissions."""
 
     def _role_guard(current_user: User = Depends(get_current_user)) -> User:
         if current_user.role not in allowed_roles:

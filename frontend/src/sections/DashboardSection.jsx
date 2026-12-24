@@ -2,10 +2,10 @@ import React from 'react'
 import { motion } from 'framer-motion'
 import workshopHero from '../assets/workshop-hero.jpg'
 
-function formatCurrency(val) {
-  return new Intl.NumberFormat('en-US', {
+function formatInr(val) {
+  return new Intl.NumberFormat('en-IN', {
     style: 'currency',
-    currency: 'USD',
+    currency: 'INR',
     maximumFractionDigits: 0,
   }).format(Number(val || 0))
 }
@@ -16,76 +16,66 @@ export function DashboardSection({
   inventory,
   suppliers,
   orders,
-  financials,
-  health,
   onJumpTo,
   onOpenAuth,
 }) {
-  const totalItems = inventory.reduce((sum, item) => sum + Number(item.quantity || 0), 0)
-  const lowOrCritical = inventory.filter((item) => item.stock_status !== 'Healthy').length
-  const activeSuppliers = suppliers.length
-  const ordersCount = orders.length
+  const totalProducts = inventory.length
+  const lowProducts = inventory.filter((item) => item.quantity <= item.reorder_level).length
+  const totalSuppliers = suppliers.length
+  const recentOrdersCount = orders.length
 
   const metrics = user
     ? [
         {
-          label: 'Total Inventory Units',
-          value: loading ? '...' : totalItems.toLocaleString(),
-          sub: `${inventory.length} active SKUs in PostgreSQL`,
+          label: 'Products in Stock',
+          value: loading ? '...' : String(totalProducts),
+          sub: 'Materials tracked',
           accent: 'text-[#E8F0F5]',
           target: 'inventory',
         },
         {
-          label: 'Low / Critical Stock',
-          value: loading ? '...' : String(lowOrCritical).padStart(2, '0'),
-          sub: lowOrCritical > 0 ? 'Replenishment alerts active' : 'All SKUs above reorder point',
-          accent: lowOrCritical > 0 ? 'text-[#E59898]' : 'text-[#8FD4B0]',
+          label: 'Low-Stock Products',
+          value: loading ? '...' : String(lowProducts),
+          sub: lowProducts > 0 ? 'At or below minimum level' : 'All items stocked well',
+          accent: lowProducts > 0 ? 'text-[#E59898]' : 'text-[#8FD4B0]',
           target: 'inventory',
         },
         {
-          label: 'Active Suppliers',
-          value: loading ? '...' : String(activeSuppliers).padStart(2, '0'),
-          sub: 'Qualified OEM & raw vendors',
+          label: 'Suppliers',
+          value: loading ? '...' : String(totalSuppliers),
+          sub: 'Active material vendors',
           accent: 'text-[#BFD5E8]',
           target: 'suppliers',
         },
         {
-          label: 'Production Orders',
-          value: loading ? '...' : String(ordersCount).padStart(2, '0'),
-          sub: `${financials?.active_production_orders || 0} active on floor`,
+          label: 'Orders This Week',
+          value: loading ? '...' : String(recentOrdersCount),
+          sub: 'Material orders',
           accent: 'text-[#E8F0F5]',
           target: 'orders',
         },
         {
-          label: 'Total Expenditure',
-          value: loading ? '...' : formatCurrency(financials?.expenses),
-          sub: 'Materials & production overhead',
+          label: 'Spending This Year',
+          value: loading ? '...' : formatInr(0),
+          sub: 'Confirmed material purchases',
           accent: 'text-[#E5C17B]',
-          target: 'orders',
-        },
-        {
-          label: 'Available Capital',
-          value: loading ? '...' : formatCurrency(financials?.cash_balance),
-          sub: `AR ${formatCurrency(financials?.receivables)} · AP ${formatCurrency(financials?.payables)}`,
-          accent: 'text-[#8FD4B0]',
-          target: 'orders',
+          target: 'analytics',
         },
       ]
     : [
-        { label: 'Total Inventory Units', value: 'LOCKED', sub: 'Sign in for live telemetry', accent: 'text-[#8C939C]', target: 'auth' },
-        { label: 'Low / Critical Stock', value: 'LOCKED', sub: 'Sign in for live telemetry', accent: 'text-[#8C939C]', target: 'auth' },
-        { label: 'Active Suppliers', value: 'LOCKED', sub: 'Sign in for live telemetry', accent: 'text-[#8C939C]', target: 'auth' },
-        { label: 'Production Orders', value: 'LOCKED', sub: 'Sign in for live telemetry', accent: 'text-[#8C939C]', target: 'auth' },
-        { label: 'Total Expenditure', value: 'LOCKED', sub: 'Sign in for live telemetry', accent: 'text-[#8C939C]', target: 'auth' },
-        { label: 'Available Capital', value: 'LOCKED', sub: 'Sign in for live telemetry', accent: 'text-[#8C939C]', target: 'auth' },
+        { label: 'Products in Stock', value: '—', sub: 'Sign in to view', accent: 'text-[#8C939C]', target: 'auth' },
+        { label: 'Low-Stock Products', value: '—', sub: 'Sign in to view', accent: 'text-[#8C939C]', target: 'auth' },
+        { label: 'Suppliers', value: '—', sub: 'Sign in to view', accent: 'text-[#8C939C]', target: 'auth' },
+        { label: 'Orders This Week', value: '—', sub: 'Sign in to view', accent: 'text-[#8C939C]', target: 'auth' },
+        { label: 'Spending This Year', value: '—', sub: 'Sign in to view', accent: 'text-[#8C939C]', target: 'auth' },
       ]
 
   return (
     <section id="dashboard" className="relative scroll-mt-16">
-      <div className="relative min-h-[76vh] overflow-hidden border-b border-[#3A434D]">
+      <div className="relative min-h-[72vh] overflow-hidden border-b border-[#3A434D]">
         <img
           src={workshopHero}
-          alt="Automated automobile manufacturing assembly floor"
+          alt="Automobile manufacturing workshop floor"
           className="absolute inset-0 h-full w-full object-cover object-center opacity-55"
         />
         <div
@@ -104,32 +94,13 @@ export function DashboardSection({
           }}
         />
 
-        <div className="relative mx-auto flex min-h-[76vh] max-w-[1440px] flex-col justify-end px-4 pb-12 pt-28 sm:px-6 lg:pb-16">
+        <div className="relative mx-auto flex min-h-[72vh] max-w-[1440px] flex-col justify-end px-4 pb-12 pt-28 sm:px-6 lg:pb-16">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-4xl"
+            className="max-w-3xl"
           >
-            <div className="mb-4 flex flex-wrap items-center gap-3">
-              <span className="rounded-[2px] border border-[#4F5964] bg-[#15181A]/85 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.22em] text-[#BFD5E8]">
-                INDUSTRIAL OPERATIONS OS // LIVE
-              </span>
-              <span className="rounded-[2px] border border-[#3A434D] bg-[#15181A]/85 px-3 py-1 font-mono text-[11px] text-[#8C939C]">
-                POSTGRESQL: {health?.database === 'connected' ? 'CONNECTED' : 'STANDBY'} · PGVECTOR:{' '}
-                {health?.pgvector ? `v${health.pgvector_version}` : 'PENDING'}
-              </span>
-              <span
-                className={`rounded-[2px] border px-3 py-1 font-mono text-[11px] uppercase tracking-wider ${
-                  user
-                    ? 'border-[#4F9A76]/50 bg-[#15181A]/90 text-[#8FD4B0]'
-                    : 'border-[#C69C53]/50 bg-[#15181A]/90 text-[#E5C17B]'
-                }`}
-              >
-                {user ? `SESSION: ${user.full_name} (${user.role})` : 'AUTH GATE: SIGN IN REQUIRED'}
-              </span>
-            </div>
-
             <h1 className="text-4xl font-semibold tracking-tight text-[#E8F0F5] sm:text-5xl lg:text-6xl">
               FACTORYFLOW OS
             </h1>
@@ -137,9 +108,8 @@ export function DashboardSection({
               Managing Every Part of Your Factory. One Intelligent OS.
             </p>
             <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[#8C939C]">
-              Unified manufacturing control plane backed by PostgreSQL 17 &amp; pgvector: real-time
-              inventory auditing, supplier comparisons, atomic order material consumption,
-              access-controlled RAG engineering manuals, and workforce performance.
+              Record materials bought from suppliers, track material used on the floor, monitor
+              stock levels, and review workshop spending.
             </p>
 
             <div className="mt-7 flex flex-wrap gap-3">
@@ -149,7 +119,7 @@ export function DashboardSection({
                   onClick={onOpenAuth}
                   className="rounded-[2px] border border-[#BFD5E8] bg-[#2C3239]/90 px-5 py-2.5 font-mono text-xs uppercase tracking-wider text-[#E8F0F5] transition hover:bg-[#3A434D]"
                 >
-                  Sign In to Control Room
+                  Sign In
                 </button>
               ) : (
                 <button
@@ -157,7 +127,7 @@ export function DashboardSection({
                   onClick={() => onJumpTo('orders')}
                   className="rounded-[2px] border border-[#BFD5E8] bg-[#2C3239]/90 px-5 py-2.5 font-mono text-xs uppercase tracking-wider text-[#E8F0F5] transition hover:bg-[#3A434D]"
                 >
-                  Inspect Production Orders
+                  View Orders
                 </button>
               )}
               <button
@@ -165,14 +135,7 @@ export function DashboardSection({
                 onClick={() => onJumpTo('inventory')}
                 className="rounded-[2px] border border-[#4F5964] bg-[#15181A]/85 px-5 py-2.5 font-mono text-xs uppercase tracking-wider text-[#BFD5E8] transition hover:border-[#BFD5E8]"
               >
-                Stock Control Bay
-              </button>
-              <button
-                type="button"
-                onClick={() => onJumpTo('ai-knowledge')}
-                className="rounded-[2px] border border-[#3A434D] bg-[#15181A]/85 px-5 py-2.5 font-mono text-xs uppercase tracking-wider text-[#8C939C] transition hover:border-[#627383] hover:text-[#E8F0F5]"
-              >
-                Open AI Knowledge Centre
+                Check Inventory
               </button>
             </div>
           </motion.div>
@@ -180,7 +143,7 @@ export function DashboardSection({
       </div>
 
       <div className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {metrics.map((metric, index) => (
             <motion.button
               key={metric.label}

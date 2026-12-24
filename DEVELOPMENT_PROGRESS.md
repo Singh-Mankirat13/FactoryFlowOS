@@ -1,8 +1,8 @@
 # FactoryFlow OS — Development Progress Log
 
 **Repository:** `https://github.com/Singh-Mankirat13/FactoryFlowOS.git`
-**Current Phase:** Phases 0–11 Complete (Phase 12 Architecture Documented & Deferred)
-**Next Phase:** Production Deployment / Future Phase 12 Agentic Workflows
+**Current Phase:** Simplification Step 1 Complete (Awaiting "continue" for Step 2)
+**Next Phase:** Step 2 — Orders and confirming stock in
 
 ---
 
@@ -204,6 +204,22 @@
 - `pytest -v`: **15 passed / 0 failed** (`tests/test_analytics.py` verified RBAC `403` vs `200`, PostgreSQL metric formulas, and graceful empty-dataset responses).
 - `npm run build`: Built cleanly (819 modules transformed, 0 errors, zero `demoData` references).
 - Live Browser Audit (`http://127.0.0.1:5173/`): Confirmed `Owner` loads 5 live Recharts visualizations from `/api/v1/analytics/overview` (`200 OK`), `Employee` sees clean `403` restriction message without crashing, and **0 JS console errors** occurred.
+
+---
+
+## Simplification Step 1: Remove Extra Features & Restrict Sign-In
+
+### 1. Implemented Changes
+- **Removed modules (UI, API routes, services, tests):** Deleted AI Knowledge/RAG, Employees, unused Foundation check, public registration (`/auth/register`), user management (`/auth/users`), and finance summary/transaction endpoints (`/orders/financials/*`), while leaving PostgreSQL tables intact.
+- **Role-restricted login & backend guards:** Enforced `Manager` and `Owner` only access on `POST /api/v1/auth/login` and `get_current_user` (`403 Forbidden` for `Employee` and `Administrator`).
+- **Simplified navigation & Auth modal:** Restricted navbar to `Dashboard | Inventory | Suppliers | Orders | Analytics` and updated `AuthModal.jsx` to Sign In only.
+- **Approved DB data update:** Cleared demo products, suppliers, and old customer orders; promoted `mankirat13itis@gmail.com` to `Owner`.
+
+### 2. Tests & Verification Run
+- `pytest -v`: **10 passed / 0 failed** (verified removed routes return `404`, `Employee`/`Administrator` login & pre-minted tokens return `403`, and `Manager`/`Owner` flows succeed).
+- `npm run build`: Passed cleanly (816 modules, 0 errors).
+- Browser check (`http://127.0.0.1:5173/`): Confirmed 5 nav items only, no Register tab, `Employee` login blocked with `403`, `Owner` login shows clean `0` counts and `₹0` spending, and 0 JS console errors.
+
 
 
 

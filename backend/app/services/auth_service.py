@@ -1,37 +1,22 @@
 from datetime import datetime, timezone
-import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import create_access_token, hash_password, verify_password
-from app.models.user import User, UserRole
+from app.core.security import create_access_token, verify_password
+from app.models.user import UserRole
 from app.repositories.user_repository import UserRepository
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.schemas.auth import LoginRequest, TokenResponse, UserResponse
+
+ALLOWED_LOGIN_ROLES = {UserRole.OWNER, UserRole.MANAGER}
 
 
 class AuthService:
-    """Business logic for user registration, login, logout, and role changes."""
+    """Authentication business logic restricted to Manager and Owner accounts."""
 
     def __init__(self, db: Session) -> None:
         self.repo = UserRepository(db)
-
-    def register(self, payload: RegisterRequest) -> User:
-        existing = self.repo.get_by_email(payload.email)
-        if existing is not None:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An account with this email already exists.",
-            )
-        hashed = hash_password(payload.password)
-        # Public registration always starts at least-privilege Employee role.
-        return self.repo.create_user(
-            email=payload.email,
-            full_name=payload.full_name,
-            hashed_password=hashed,
-            role=UserRole.EMPLOYEE,
-        )
 
     def authenticate(self, payload: LoginRequest) -> TokenResponse:
         user = self.repo.get_by_email(payload.email)
@@ -45,6 +30,11 @@ class AuthService:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Account is deactivated.",
+            )
+        if user.role not in ALLOWED_LOGIN_ROLES:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only Manager and Owner accounts can sign in.",
             )
         token, _, _ = create_access_token(
             subject=str(user.id),
@@ -63,27 +53,3 @@ class AuthService:
         exp_ts = token_claims["exp"]
         expires_at = datetime.fromtimestamp(exp_ts, tz=timezone.utc)
         self.repo.revoke_token(jti=jti, expires_at=expires_at)
-
-    def update_user_role(
-        self,
-        actor: User,
-        target_user_id: uuid.UUID,
-        new_role: UserRole,
-    ) -> User:
-        target = self.repo.get_by_id(target_user_id)
-        if target is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Target user not found.",
-            )
-        if new_role == UserRole.OWNER and actor.role != UserRole.OWNER:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only an Owner can assign the Owner role.",
-            )
-        if target.role == UserRole.OWNER and actor.role != UserRole.OWNER:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only an Owner can modify another Owner account.",
-            )
-        return self.repo.update_role(target, new_role)

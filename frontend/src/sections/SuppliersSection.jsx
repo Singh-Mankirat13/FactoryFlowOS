@@ -145,10 +145,8 @@ export function SuppliersSection({
     <section id="suppliers" className="border-t border-[#3A434D]/60 bg-[#15181A]/40">
       <div className="mx-auto max-w-[1440px] scroll-mt-16 px-4 py-14 sm:px-6">
         <HudSectionHeader
-          code="DEPT // 02"
-          title="Suppliers & Procurement Network"
-          subtitle="Vendor profiles, supplied component pricing history, delivery lead times, and side-by-side SLA comparison."
-          badgeText={user ? 'POSTGRESQL LIVE' : undefined}
+          title="Suppliers"
+          subtitle="Browse material suppliers and their order history."
           action={
             canManage ? (
               <button
@@ -167,7 +165,7 @@ export function SuppliersSection({
         />
 
         {!user ? (
-          <AuthPromptState department="SUPPLIERS" onOpenAuth={onOpenAuth} />
+          <AuthPromptState sectionName="suppliers" onOpenAuth={onOpenAuth} />
         ) : error ? (
           <div className="rounded-[3px] border border-[#B85C5C]/60 bg-[#B85C5C]/10 p-5 font-mono text-xs text-[#E59898]">
             Error loading suppliers: {error}

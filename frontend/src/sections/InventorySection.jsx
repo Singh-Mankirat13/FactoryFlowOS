@@ -182,10 +182,8 @@ export function InventorySection({
   return (
     <section id="inventory" className="mx-auto max-w-[1440px] scroll-mt-16 px-4 py-14 sm:px-6">
       <HudSectionHeader
-        code="DEPT // 01"
-        title="Inventory & Stock Control"
-        subtitle="Filter by health threshold, sort quantities, adjust warehouse bins, and audit every material movement in PostgreSQL."
-        badgeText={user ? 'POSTGRESQL LIVE' : undefined}
+        title="Inventory"
+        subtitle="Check stock quantities, search by name, and review movement history."
         action={
           canManage ? (
             <button
@@ -201,7 +199,7 @@ export function InventorySection({
       />
 
       {!user ? (
-        <AuthPromptState department="INVENTORY" onOpenAuth={onOpenAuth} />
+        <AuthPromptState sectionName="inventory" onOpenAuth={onOpenAuth} />
       ) : error ? (
         <div className="rounded-[3px] border border-[#B85C5C]/60 bg-[#B85C5C]/10 p-5 font-mono text-xs text-[#E59898]">
           Error loading inventory: {error}
