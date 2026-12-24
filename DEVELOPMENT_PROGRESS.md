@@ -1,8 +1,8 @@
 # FactoryFlow OS — Development Progress Log
 
 **Repository:** `https://github.com/Singh-Mankirat13/FactoryFlowOS.git`
-**Current Phase:** Phase 7 — Orders & Financial Management (Completed)
-**Next Phase:** Phase 8 — Employee Management
+**Current Phase:** Phase 8 — Employee Management (Completed)
+**Next Phase:** Phase 9 — AI Knowledge Centre (RAG)
 
 ---
 
@@ -15,8 +15,9 @@
 - [x] **Phase 4:** Relational & Vector Database Schema + Alembic Migrations (Commit: `ad1624c`)
 - [x] **Phase 5:** Inventory Backend & Stock Movement Auditing (Commit: `0e87641`)
 - [x] **Phase 6:** Supplier Backend & Price Comparison (Commit: `2fe8a52`)
-- [x] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger
-- [ ] **Phase 8:** Employee Management, Attendance & Performance Metrics
+- [x] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger (Commit: `7891d94`)
+- [x] **Phase 8:** Employee Management, Attendance & Performance Metrics
+- [ ] **Phase 9:** AI Knowledge Centre (RAG Pipeline + pgvector)
 - [ ] **Phase 5:** Inventory Backend & Stock Movement Auditing
 - [ ] **Phase 6:** Supplier Backend & Price Comparison
 - [ ] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger
@@ -147,6 +148,18 @@
 
 ### 2. Tests & Verification Run
 - `pytest -v`: **11 passed / 0 failed** (`tests/test_orders.py` proved full rollback when one BOM item lacks stock, duplicate consumption `409` rejection, receivable-to-revenue settlement on completion, and accurate cash/profit deltas).
+
+---
+
+## Phase 8 Findings & Verification
+
+### 1. Implemented Functionality
+- **Employee & Department API (`/api/v1/employees/*`):** Implemented department CRUD, employee profiles with optional `user_id` account linkage (`/employees/me`), attendance upserts (self-clocking enforced for `Employee`, team clocking for `Manager+`), monthly task/quality evaluations, and workforce summary reports (`/reports/summary`).
+- **Balanced Productivity Scoring:** `compute_output_score` evaluates `0.40 * task_completion_rate + 0.35 * defect_free_yield + 0.25 * on_time_rate` while tracking `hours_logged` independently.
+
+### 2. Tests & Verification Run
+- `pytest -v`: **12 passed / 0 failed** (`tests/test_employees.py` verified department RBAC, user linkage, self-attendance vs 403 cross-employee protection, and balanced output scoring over raw overtime hours).
+
 
 
 
