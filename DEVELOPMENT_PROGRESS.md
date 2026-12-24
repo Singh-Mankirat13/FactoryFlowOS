@@ -1,8 +1,8 @@
 # FactoryFlow OS — Development Progress Log
 
 **Repository:** `https://github.com/Singh-Mankirat13/FactoryFlowOS.git`
-**Current Phase:** Phase 3 — Authentication & Authorization (Completed)
-**Next Phase:** Phase 4 — Relational & Vector Database Design
+**Current Phase:** Phase 4 — Database Design (Completed)
+**Next Phase:** Phase 5 — Inventory Backend
 
 ---
 
@@ -11,8 +11,9 @@
 - [x] **Phase 0:** Workspace, Git, environment & dependency inspection; Architecture & Roadmap (Commit: `c4b3a97`)
 - [x] **Phase 1:** Foundation (Frontend, Backend, PostgreSQL + pgvector, Health Check, Docker) (Commit: `87844ae`)
 - [x] **Phase 2:** Frontend Industrial HUD Design (All 7 Departments + Sticky Navbar) (Commit: `f798b07`)
-- [x] **Phase 3:** Authentication & Role-Based Access Control
-- [ ] **Phase 4:** Relational & Vector Database Schema + Alembic Migrations
+- [x] **Phase 3:** Authentication & Role-Based Access Control (Commit: `cb95e3f`)
+- [x] **Phase 4:** Relational & Vector Database Schema + Alembic Migrations
+- [ ] **Phase 5:** Inventory Backend & Stock Movement Auditing
 - [ ] **Phase 5:** Inventory Backend & Stock Movement Auditing
 - [ ] **Phase 6:** Supplier Backend & Price Comparison
 - [ ] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger
@@ -95,6 +96,21 @@
 - `alembic upgrade head`: Applied `20261224_0002 (head)` cleanly.
 - `pytest -v`: **5 passed / 0 failed** (`tests/test_health.py` + `tests/test_auth.py` covering registration validation, Argon2 storage, valid/invalid login, missing/malformed/expired JWT, logout token revocation, and all 4 RBAC roles).
 - Live HTTP smoke check against `uvicorn` (`127.0.0.1:8000`): Verified `register -> login -> me -> users(403) -> logout -> me(401)`.
+
+---
+
+## Phase 4 Findings & Verification
+
+### 1. Implemented Functionality
+- **SQLAlchemy Models (`app/models/*`):** Defined all 16 required tables (`users`, `employees`, `departments`, `inventory`, `inventory_categories`, `suppliers`, `supplier_products`, `orders`, `order_items`, `material_consumption`, `stock_movements`, `financial_transactions`, `attendance`, `employee_performance`, `documents`, `document_chunks`) plus `revoked_tokens`, `supplier_price_history`, and deferred Phase 12 `automation_audit_logs`.
+- **Constraints, Precision & Indexes (`20261224_0003_core_relational_and_vector_schema.py`):** Configured foreign keys, unique constraints, `CHECK` guards (`quantity >= 0`, valid hours/percentages, non-negative prices), `NUMERIC(14, 2)` monetary columns, inventory composite indexes (`ix_inventory_category_quantity`, `ix_inventory_quantity`), and `pgvector` HNSW cosine index (`ix_document_chunks_embedding_cosine`).
+- **Idempotent Dev Seeder (`app/db/seed.py`):** Populates realistic workshop baseline data safely when tables are empty (`seeded: 1`, `seeded: 0` on re-run).
+
+### 2. Tests & Verification Run
+- `alembic upgrade head`: Applied `20261224_0003 (head)` cleanly.
+- `pytest -v`: **8 passed / 0 failed** (`tests/test_schema.py` verified all 16 tables, indexes, `CHECK (quantity >= 0)`, FK integrity, exact `Decimal` precision, and `pgvector` cosine distance query).
+- `python -m app.db.seed` (executed twice): Confirmed idempotent seeding.
+
 
 
 
