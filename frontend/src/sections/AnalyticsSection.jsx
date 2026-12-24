@@ -23,21 +23,15 @@ const TOOLTIP_STYLE = {
   fontSize: '12px',
 }
 
-export function AnalyticsSection({ suppliers, employees, isDevData = true }) {
-  const supplierSpendData = suppliers.map((s, idx) => ({
+export function AnalyticsSection({ suppliers, employees }) {
+  const supplierSpendData = (suppliers || []).map((s, idx) => ({
     name: s.code.replace('SUP-', ''),
     spend: [44200, 38600, 22900, 12850][idx] || 15000,
-    sla: s.onTimeRate,
   }))
 
-  const employeePerfData = employees.map((e) => ({
-    name: e.name.split(' ')[0],
-    outputIndex: Math.round(
-      ((e.tasksCompleted / e.tasksAssigned) * 100) * 0.4 +
-        e.defectFreeYield * 0.35 +
-        e.onTimeRate * 0.25,
-    ),
-    hours: e.hoursThisMonth,
+  const employeePerfData = (employees || []).map((e) => ({
+    name: e.full_name.split(' ')[0],
+    outputIndex: Number(e.latest_performance?.output_score || 0),
   }))
 
   return (
@@ -46,16 +40,16 @@ export function AnalyticsSection({ suppliers, employees, isDevData = true }) {
         <HudSectionHeader
           code="DEPT // 06"
           title="Business & Manufacturing Analytics"
-          subtitle="Revenue vs expenditure P&L, production output, material consumption by category, supplier spend, and balanced employee output telemetry."
-          isDevData={isDevData}
+          subtitle="Revenue vs expenditure P&L, production output, material consumption, supplier spend, and employee performance."
+          badgeText="PENDING PHASE 11 ANALYTICS API"
+          badgeVariant="pending"
         />
 
         <div className="grid gap-6 lg:grid-cols-2">
-          {/* Chart 1: Revenue, Expenditure & Profit */}
           <div className="hud-panel rounded-[3px] p-5">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#BFD5E8]">
-                Revenue, Expenditure &amp; Operating Profit (6M)
+                Revenue, Expenditure &amp; Operating Profit (6M Preview)
               </h3>
               <span className="font-mono text-[10px] text-[#8C939C]">USD</span>
             </div>
@@ -67,40 +61,18 @@ export function AnalyticsSection({ suppliers, employees, isDevData = true }) {
                   <YAxis stroke="#8C939C" tick={{ fontSize: 11 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: '11px' }} />
-                  <Area
-                    type="monotone"
-                    dataKey="revenue"
-                    name="Revenue"
-                    stroke="#BFD5E8"
-                    fill="#5B84B1"
-                    fillOpacity={0.25}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="expenditure"
-                    name="Expenditure"
-                    stroke="#C69C53"
-                    fill="#C69C53"
-                    fillOpacity={0.18}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="profit"
-                    name="Net Profit"
-                    stroke="#4F9A76"
-                    fill="#4F9A76"
-                    fillOpacity={0.25}
-                  />
+                  <Area type="monotone" dataKey="revenue" name="Revenue" stroke="#BFD5E8" fill="#5B84B1" fillOpacity={0.25} />
+                  <Area type="monotone" dataKey="expenditure" name="Expenditure" stroke="#C69C53" fill="#C69C53" fillOpacity={0.18} />
+                  <Area type="monotone" dataKey="profit" name="Net Profit" stroke="#4F9A76" fill="#4F9A76" fillOpacity={0.25} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          {/* Chart 2: Production Volume & Historical Order Trends */}
           <div className="hud-panel rounded-[3px] p-5">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#BFD5E8]">
-                Production Units &amp; Completed Orders
+                Production Units &amp; Completed Orders (Preview)
               </h3>
               <span className="font-mono text-[10px] text-[#8C939C]">MONTHLY FLOW</span>
             </div>
@@ -112,32 +84,17 @@ export function AnalyticsSection({ suppliers, employees, isDevData = true }) {
                   <YAxis stroke="#8C939C" tick={{ fontSize: 11 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: '11px' }} />
-                  <Line
-                    type="monotone"
-                    dataKey="unitsProduced"
-                    name="Assemblies Produced"
-                    stroke="#BFD5E8"
-                    strokeWidth={2}
-                    dot={{ r: 3, fill: '#BFD5E8' }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="ordersCompleted"
-                    name="Orders Completed"
-                    stroke="#4F9A76"
-                    strokeWidth={2}
-                    dot={{ r: 3, fill: '#4F9A76' }}
-                  />
+                  <Line type="monotone" dataKey="unitsProduced" name="Assemblies Produced" stroke="#BFD5E8" strokeWidth={2} dot={{ r: 3, fill: '#BFD5E8' }} />
+                  <Line type="monotone" dataKey="ordersCompleted" name="Orders Completed" stroke="#4F9A76" strokeWidth={2} dot={{ r: 3, fill: '#4F9A76' }} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          {/* Chart 3: Inventory Consumption & Supplier Spending */}
           <div className="hud-panel rounded-[3px] p-5">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#BFD5E8]">
-                Material Consumption Value by Department Category
+                Material Consumption Value by Category (Preview)
               </h3>
               <span className="font-mono text-[10px] text-[#8C939C]">CONSUMPTION</span>
             </div>
@@ -148,18 +105,12 @@ export function AnalyticsSection({ suppliers, employees, isDevData = true }) {
                   <XAxis dataKey="category" stroke="#8C939C" tick={{ fontSize: 11 }} />
                   <YAxis stroke="#8C939C" tick={{ fontSize: 11 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  <Bar
-                    dataKey="consumedValue"
-                    name="Consumed Cost ($)"
-                    fill="#5B84B1"
-                    radius={[2, 2, 0, 0]}
-                  />
+                  <Bar dataKey="consumedValue" name="Consumed Cost ($)" fill="#5B84B1" radius={[2, 2, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          {/* Chart 4: Supplier Expenditure & Employee Performance */}
           <div className="hud-panel rounded-[3px] p-5">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="font-mono text-xs uppercase tracking-[0.16em] text-[#BFD5E8]">
@@ -175,12 +126,7 @@ export function AnalyticsSection({ suppliers, employees, isDevData = true }) {
                     <XAxis dataKey="name" stroke="#8C939C" tick={{ fontSize: 10 }} />
                     <YAxis stroke="#8C939C" tick={{ fontSize: 10 }} />
                     <Tooltip contentStyle={TOOLTIP_STYLE} />
-                    <Bar
-                      dataKey="spend"
-                      name="Vendor Spend ($)"
-                      fill="#C69C53"
-                      radius={[2, 2, 0, 0]}
-                    />
+                    <Bar dataKey="spend" name="Vendor Spend ($)" fill="#C69C53" radius={[2, 2, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -191,12 +137,7 @@ export function AnalyticsSection({ suppliers, employees, isDevData = true }) {
                     <XAxis dataKey="name" stroke="#8C939C" tick={{ fontSize: 10 }} />
                     <YAxis stroke="#8C939C" tick={{ fontSize: 10 }} />
                     <Tooltip contentStyle={TOOLTIP_STYLE} />
-                    <Bar
-                      dataKey="outputIndex"
-                      name="Output Index"
-                      fill="#4F9A76"
-                      radius={[2, 2, 0, 0]}
-                    />
+                    <Bar dataKey="outputIndex" name="Output Score" fill="#4F9A76" radius={[2, 2, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

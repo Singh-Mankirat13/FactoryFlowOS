@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { HudSectionHeader } from '../components/HudSectionHeader'
 import { HudModal } from '../components/HudModal'
 import { StatusBadge } from '../components/StatusBadge'
+import { AuthPromptState } from '../components/AuthPromptState'
 import { PlusIcon } from '../components/HudIcons'
+import { ordersApi } from '../services/api'
 
 function orderStatusVariant(status) {
   if (status === 'Completed') return 'healthy'
@@ -12,25 +14,39 @@ function orderStatusVariant(status) {
 }
 
 export function OrdersSection({
+  user,
   orders,
   inventory,
   financials,
-  onCreateOrder,
-  onConsumeMaterials,
-  isDevData = true,
+  loading,
+  error,
+  onRefresh,
+  onNotify,
+  onOpenAuth,
 }) {
   const [statusFilter, setStatusFilter] = useState('All')
-  const [selectedOrderId, setSelectedOrderId] = useState(orders[0]?.id || '')
+  const [selectedOrderId, setSelectedOrderId] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [consumeOrder, setConsumeOrder] = useState(null)
+  const [bomRows, setBomRows] = useState([])
+  const [submitting, setSubmitting] = useState(false)
+  const [modalError, setModalError] = useState('')
+
   const [draft, setDraft] = useState({
-    customer: '',
-    productName: '',
-    qty: 2,
-    unitPrice: 7500,
-    skuId: inventory[0]?.id || '',
-    consumeQty: 2,
+    customer_name: '',
+    product_name: '',
+    quantity: 2,
+    unit_price: '7500.00',
+    labor_overhead: '1200.00',
   })
-  const [orderNotice, setOrderNotice] = useState('')
+
+  const canManage = user && ['Owner', 'Administrator', 'Manager'].includes(user.role)
+
+  useEffect(() => {
+    if (orders.length > 0 && (!selectedOrderId || !orders.some((o) => o.id === selectedOrderId))) {
+      setSelectedOrderId(orders[0].id)
+    }
+  }, [orders])
 
   const filteredOrders = useMemo(() => {
     if (statusFilter === 'All') return orders
@@ -40,33 +56,79 @@ export function OrdersSection({
   const selectedOrder =
     orders.find((o) => o.id === selectedOrderId) || filteredOrders[0] || null
 
-  const grossProfit = financials.monthlyRevenue - financials.monthlyExpenses
-
-  const handleCreateOrder = (e) => {
+  const handleCreateOrder = async (e) => {
     e.preventDefault()
-    if (!draft.customer.trim() || !draft.productName.trim()) return
-    const qty = Math.max(1, Number(draft.qty))
-    const unitPrice = Math.max(1, Number(draft.unitPrice))
-    const invItem = inventory.find((i) => i.id === draft.skuId)
-    const consumeQty = Math.max(1, Number(draft.consumeQty))
-    const materialCost = invItem ? invItem.unitCost * consumeQty : 0
-    onCreateOrder({
-      customer: draft.customer,
-      productName: draft.productName,
-      qty,
-      unitPrice,
-      revenue: qty * unitPrice,
-      materialCost,
-      laborOverhead: Math.round(qty * unitPrice * 0.14),
-      plannedSku: invItem ? { id: invItem.id, sku: invItem.sku, name: invItem.name, qty: consumeQty, unitCost: invItem.unitCost } : null,
-    })
-    setCreateOpen(false)
-    setOrderNotice('Production order created in Pending status.')
+    setModalError('')
+    setSubmitting(true)
+    try {
+      const created = await ordersApi.create({
+        customer_name: draft.customer_name,
+        labor_overhead: Number(draft.labor_overhead),
+        items: [
+          {
+            product_name: draft.product_name,
+            quantity: Number(draft.quantity),
+            unit_price: Number(draft.unit_price),
+          },
+        ],
+      })
+      onNotify('success', `Created Pending work order ${created.order_number}.`)
+      setCreateOpen(false)
+      setSelectedOrderId(created.id)
+      setDraft({
+        customer_name: '',
+        product_name: '',
+        quantity: 2,
+        unit_price: '7500.00',
+        labor_overhead: '1200.00',
+      })
+      await onRefresh()
+    } catch (err) {
+      setModalError(err.message || 'Unable to create order.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
-  const handleTriggerConsumption = (order) => {
-    const result = onConsumeMaterials(order.id)
-    setOrderNotice(result.message)
+  const openConsumeModal = (order) => {
+    setModalError('')
+    setConsumeOrder(order)
+    setBomRows(
+      inventory.length > 0 ? [{ inventory_id: inventory[0].id, quantity_used: 1 }] : [],
+    )
+  }
+
+  const handleConsumeSubmit = async (e) => {
+    e.preventDefault()
+    if (!consumeOrder || bomRows.length === 0) return
+    setModalError('')
+    setSubmitting(true)
+    try {
+      await ordersApi.consume(
+        consumeOrder.id,
+        bomRows.map((r) => ({ inventory_id: r.inventory_id, quantity_used: Number(r.quantity_used) })),
+      )
+      onNotify(
+        'success',
+        `Order ${consumeOrder.order_number} moved to In Production with atomic stock & ledger updates.`,
+      )
+      setConsumeOrder(null)
+      await onRefresh()
+    } catch (err) {
+      setModalError(err.message || 'Consumption transaction failed.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleStatusChange = async (order, nextStatus) => {
+    try {
+      await ordersApi.updateStatus(order.id, nextStatus)
+      onNotify('success', `Order ${order.order_number} marked ${nextStatus}.`)
+      await onRefresh()
+    } catch (err) {
+      onNotify('error', err.message || 'Status update failed.')
+    }
   }
 
   return (
@@ -74,267 +136,315 @@ export function OrdersSection({
       <HudSectionHeader
         code="DEPT // 03"
         title="Orders, Material Consumption & Financial Ledger"
-        subtitle="Track work orders from intake to completion, deduct workshop BOM materials atomically, and monitor P&L and liquidity."
-        isDevData={isDevData}
+        subtitle="Create work orders, execute atomic PostgreSQL BOM deductions, and monitor backend-calculated P&L and liquidity."
+        badgeText={user ? 'POSTGRESQL LIVE' : undefined}
         action={
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-2 rounded-[2px] border border-[#BFD5E8] bg-[#2C3239] px-4 py-2 font-mono text-xs uppercase tracking-wider text-[#E8F0F5] hover:bg-[#3A434D]"
-          >
-            <PlusIcon className="h-3.5 w-3.5" />
-            New Work Order
-          </button>
+          canManage ? (
+            <button
+              type="button"
+              onClick={() => {
+                setModalError('')
+                setCreateOpen(true)
+              }}
+              className="inline-flex items-center gap-2 rounded-[2px] border border-[#BFD5E8] bg-[#2C3239] px-4 py-2 font-mono text-xs uppercase tracking-wider text-[#E8F0F5] hover:bg-[#3A434D]"
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+              New Work Order
+            </button>
+          ) : null
         }
       />
 
-      {/* Financial Ledger Summary */}
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-        <div className="hud-panel rounded-[3px] p-3.5">
-          <p className="font-mono text-[10px] uppercase text-[#8C939C]">Revenue (MTD)</p>
-          <p className="mt-1.5 font-mono text-lg text-[#BFD5E8]">
-            ${financials.monthlyRevenue.toLocaleString()}
-          </p>
+      {!user ? (
+        <AuthPromptState department="ORDERS & LEDGER" onOpenAuth={onOpenAuth} />
+      ) : error ? (
+        <div className="rounded-[3px] border border-[#B85C5C]/60 bg-[#B85C5C]/10 p-5 font-mono text-xs text-[#E59898]">
+          Error loading orders: {error}
         </div>
-        <div className="hud-panel rounded-[3px] p-3.5">
-          <p className="font-mono text-[10px] uppercase text-[#8C939C]">Expenses (MTD)</p>
-          <p className="mt-1.5 font-mono text-lg text-[#E5C17B]">
-            ${financials.monthlyExpenses.toLocaleString()}
-          </p>
-        </div>
-        <div className="hud-panel rounded-[3px] p-3.5">
-          <p className="font-mono text-[10px] uppercase text-[#8C939C]">Operating Profit</p>
-          <p className="mt-1.5 font-mono text-lg text-[#8FD4B0]">
-            ${grossProfit.toLocaleString()}
-          </p>
-        </div>
-        <div className="hud-panel rounded-[3px] p-3.5">
-          <p className="font-mono text-[10px] uppercase text-[#8C939C]">Cash Balance</p>
-          <p className="mt-1.5 font-mono text-lg text-[#E8F0F5]">
-            ${financials.cashBalance.toLocaleString()}
-          </p>
-        </div>
-        <div className="hud-panel rounded-[3px] p-3.5">
-          <p className="font-mono text-[10px] uppercase text-[#8C939C]">Receivables</p>
-          <p className="mt-1.5 font-mono text-lg text-[#BFD5E8]">
-            ${financials.receivables.toLocaleString()}
-          </p>
-        </div>
-        <div className="hud-panel rounded-[3px] p-3.5">
-          <p className="font-mono text-[10px] uppercase text-[#8C939C]">Payables</p>
-          <p className="mt-1.5 font-mono text-lg text-[#E59898]">
-            ${financials.payables.toLocaleString()}
-          </p>
-        </div>
-      </div>
+      ) : (
+        <>
+          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <div className="hud-panel rounded-[3px] p-3.5">
+              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Revenue</p>
+              <p className="mt-1.5 font-mono text-lg text-[#BFD5E8]">
+                ${Number(financials?.revenue || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="hud-panel rounded-[3px] p-3.5">
+              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Expenses</p>
+              <p className="mt-1.5 font-mono text-lg text-[#E5C17B]">
+                ${Number(financials?.expenses || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="hud-panel rounded-[3px] p-3.5">
+              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Net Profit</p>
+              <p className="mt-1.5 font-mono text-lg text-[#8FD4B0]">
+                ${Number(financials?.profit || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="hud-panel rounded-[3px] p-3.5">
+              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Cash Balance</p>
+              <p className="mt-1.5 font-mono text-lg text-[#E8F0F5]">
+                ${Number(financials?.cash_balance || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="hud-panel rounded-[3px] p-3.5">
+              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Receivables</p>
+              <p className="mt-1.5 font-mono text-lg text-[#BFD5E8]">
+                ${Number(financials?.receivables || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="hud-panel rounded-[3px] p-3.5">
+              <p className="font-mono text-[10px] uppercase text-[#8C939C]">Payables</p>
+              <p className="mt-1.5 font-mono text-lg text-[#E59898]">
+                ${Number(financials?.payables || 0).toLocaleString()}
+              </p>
+            </div>
+          </div>
 
-      {orderNotice && (
-        <div className="mb-4 rounded-[2px] border border-[#5B84B1]/50 bg-[#5B84B1]/10 px-4 py-2.5 font-mono text-xs text-[#BFD5E8]">
-          {orderNotice}
-        </div>
-      )}
+          <div className="mb-4 flex flex-wrap gap-2">
+            {['All', 'Pending', 'In Production', 'Completed', 'Cancelled'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`rounded-[2px] border px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider ${
+                  statusFilter === st
+                    ? 'border-[#BFD5E8] bg-[#2C3239] text-[#BFD5E8]'
+                    : 'border-[#3A434D] bg-[#15181A] text-[#8C939C] hover:text-[#E8F0F5]'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
 
-      {/* Filter Tabs */}
-      <div className="mb-4 flex flex-wrap gap-2">
-        {['All', 'Pending', 'In Production', 'Completed'].map((st) => (
-          <button
-            key={st}
-            type="button"
-            onClick={() => setStatusFilter(st)}
-            className={`rounded-[2px] border px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider ${
-              statusFilter === st
-                ? 'border-[#BFD5E8] bg-[#2C3239] text-[#BFD5E8]'
-                : 'border-[#3A434D] bg-[#15181A] text-[#8C939C] hover:text-[#E8F0F5]'
-            }`}
-          >
-            {st}
-          </button>
-        ))}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Orders History Table */}
-        <div className="hud-panel overflow-x-auto rounded-[3px] lg:col-span-7">
-          <table className="w-full min-w-[620px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#3A434D] bg-[#15181A] font-mono text-[10px] uppercase tracking-wider text-[#8C939C]">
-                <th className="px-4 py-3">Order ID</th>
-                <th className="px-4 py-3">Client / Assembly</th>
-                <th className="px-4 py-3">Revenue</th>
-                <th className="px-4 py-3">Prod. Cost</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Updated</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#3A434D]/60">
-              {filteredOrders.map((order) => {
-                const isSelected = selectedOrder?.id === order.id
-                const totalProdCost = order.materialCost + order.laborOverhead
-                return (
-                  <tr
-                    key={order.id}
-                    onClick={() => setSelectedOrderId(order.id)}
-                    className={`cursor-pointer transition ${
-                      isSelected ? 'bg-[#2C3239]/70' : 'hover:bg-[#1D2126]/70'
-                    }`}
-                  >
-                    <td className="px-4 py-3 font-mono text-[#BFD5E8]">{order.id}</td>
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-[#E8F0F5]">{order.customer}</p>
-                      <p className="text-[#8C939C]">{order.productSummary}</p>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[#E8F0F5]">
-                      ${order.revenue.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[#E5C17B]">
-                      ${totalProdCost.toLocaleString()}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge label={order.status} variant={orderStatusVariant(order.status)} />
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-[#8C939C]">
-                      {order.updatedAt}
-                    </td>
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="hud-panel overflow-x-auto rounded-[3px] lg:col-span-7">
+              <table className="w-full min-w-[620px] border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#3A434D] bg-[#15181A] font-mono text-[10px] uppercase tracking-wider text-[#8C939C]">
+                    <th className="px-4 py-3">Order #</th>
+                    <th className="px-4 py-3">Client / Assembly</th>
+                    <th className="px-4 py-3">Revenue</th>
+                    <th className="px-4 py-3">Prod. Cost</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Updated</th>
                   </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-[#3A434D]/60">
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center font-mono text-[#8C939C]">
+                        Loading production orders...
+                      </td>
+                    </tr>
+                  ) : filteredOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center font-mono text-[#8C939C]">
+                        No orders in "{statusFilter}" status.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredOrders.map((order) => {
+                      const isSelected = selectedOrder?.id === order.id
+                      return (
+                        <tr
+                          key={order.id}
+                          onClick={() => setSelectedOrderId(order.id)}
+                          className={`cursor-pointer transition ${
+                            isSelected ? 'bg-[#2C3239]/70' : 'hover:bg-[#1D2126]/70'
+                          }`}
+                        >
+                          <td className="px-4 py-3 font-mono text-[#BFD5E8]">
+                            {order.order_number}
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="font-medium text-[#E8F0F5]">{order.customer_name}</p>
+                            <p className="text-[#8C939C]">
+                              {order.items.map((i) => `${i.quantity}x ${i.product_name}`).join(', ')}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[#E8F0F5]">
+                            ${Number(order.total_revenue).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[#E5C17B]">
+                            ${Number(order.total_production_cost).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusBadge
+                              label={order.status}
+                              variant={orderStatusVariant(order.status)}
+                            />
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px] text-[#8C939C]">
+                            {new Date(order.updated_at).toLocaleDateString()}
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
 
-        {/* Order Detail & Material Consumption Inspector */}
-        <div className="hud-panel rounded-[3px] p-5 lg:col-span-5">
-          {selectedOrder ? (
-            <div className="space-y-4">
-              <div className="flex items-start justify-between border-b border-[#3A434D] pb-3">
-                <div>
-                  <span className="font-mono text-[11px] text-[#BFD5E8]">{selectedOrder.id}</span>
-                  <h3 className="mt-1 text-base font-semibold text-[#E8F0F5]">
-                    {selectedOrder.customer}
-                  </h3>
-                  <p className="font-mono text-[11px] text-[#8C939C]">
-                    Created {selectedOrder.createdAt}
-                  </p>
-                </div>
-                <StatusBadge
-                  label={selectedOrder.status}
-                  variant={orderStatusVariant(selectedOrder.status)}
-                />
-              </div>
-
-              <div>
-                <h4 className="mb-2 font-mono text-[11px] uppercase tracking-wider text-[#BFD5E8]">
-                  Ordered Line Items
-                </h4>
-                <div className="space-y-1.5">
-                  {selectedOrder.items.map((item, idx) => (
-                    <div
-                      key={`${item.product}-${idx}`}
-                      className="flex items-center justify-between rounded-[2px] border border-[#3A434D] bg-[#15181A] px-3 py-2 text-xs"
-                    >
-                      <span className="text-[#E8F0F5]">
-                        {item.qty}× {item.product}
+            <div className="hud-panel rounded-[3px] p-5 lg:col-span-5">
+              {selectedOrder ? (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between border-b border-[#3A434D] pb-3">
+                    <div>
+                      <span className="font-mono text-[11px] text-[#BFD5E8]">
+                        {selectedOrder.order_number}
                       </span>
-                      <span className="font-mono text-[#BFD5E8]">
-                        ${(item.qty * item.unitPrice).toLocaleString()}
-                      </span>
+                      <h3 className="mt-1 text-base font-semibold text-[#E8F0F5]">
+                        {selectedOrder.customer_name}
+                      </h3>
+                      <p className="font-mono text-[11px] text-[#8C939C]">
+                        Created {new Date(selectedOrder.created_at).toLocaleString()}
+                      </p>
                     </div>
-                  ))}
-                </div>
-              </div>
+                    <StatusBadge
+                      label={selectedOrder.status}
+                      variant={orderStatusVariant(selectedOrder.status)}
+                    />
+                  </div>
 
-              <div>
-                <h4 className="mb-2 font-mono text-[11px] uppercase tracking-wider text-[#BFD5E8]">
-                  Material Consumption &amp; Production Cost
-                </h4>
-                {selectedOrder.materialsConsumed.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {selectedOrder.materialsConsumed.map((mat) => (
-                      <div
-                        key={mat.sku}
-                        className="flex items-center justify-between rounded-[2px] border border-[#3A434D] bg-[#15181A] px-3 py-2 text-xs"
-                      >
-                        <div>
-                          <span className="font-mono text-[#BFD5E8]">{mat.sku}</span>
-                          <span className="ml-2 text-[#E8F0F5]">{mat.name}</span>
+                  <div>
+                    <h4 className="mb-2 font-mono text-[11px] uppercase tracking-wider text-[#BFD5E8]">
+                      Ordered Line Items
+                    </h4>
+                    <div className="space-y-1.5">
+                      {selectedOrder.items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between rounded-[2px] border border-[#3A434D] bg-[#15181A] px-3 py-2 text-xs"
+                        >
+                          <span className="text-[#E8F0F5]">
+                            {item.quantity}× {item.product_name}
+                          </span>
+                          <span className="font-mono text-[#BFD5E8]">
+                            ${Number(item.line_total).toLocaleString()}
+                          </span>
                         </div>
-                        <span className="font-mono text-[#E5C17B]">
-                          -{mat.qty} (${(mat.qty * mat.unitCost).toLocaleString()})
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h4 className="mb-2 font-mono text-[11px] uppercase tracking-wider text-[#BFD5E8]">
+                      Material Consumption &amp; Production Cost
+                    </h4>
+                    {selectedOrder.consumptions.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {selectedOrder.consumptions.map((mat) => (
+                          <div
+                            key={mat.id}
+                            className="flex items-center justify-between rounded-[2px] border border-[#3A434D] bg-[#15181A] px-3 py-2 text-xs"
+                          >
+                            <div>
+                              <span className="font-mono text-[#BFD5E8]">{mat.sku}</span>
+                              <span className="ml-2 text-[#E8F0F5]">{mat.part_name}</span>
+                            </div>
+                            <span className="font-mono text-[#E5C17B]">
+                              -{mat.quantity_used} (${Number(mat.total_cost).toLocaleString()})
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-[2px] border border-[#3A434D] bg-[#15181A] p-3 font-mono text-xs text-[#8C939C]">
+                        No materials deducted yet. Use BOM allocation below to start production.
+                      </p>
+                    )}
+
+                    <div className="mt-3 grid grid-cols-3 gap-2 font-mono text-xs">
+                      <div className="rounded-[2px] border border-[#3A434D] bg-[#15181A] p-2.5">
+                        <span className="block text-[10px] text-[#8C939C]">MATERIALS</span>
+                        <span className="text-[#E8F0F5]">
+                          ${Number(selectedOrder.material_cost).toLocaleString()}
                         </span>
                       </div>
-                    ))}
+                      <div className="rounded-[2px] border border-[#3A434D] bg-[#15181A] p-2.5">
+                        <span className="block text-[10px] text-[#8C939C]">OVERHEAD</span>
+                        <span className="text-[#E8F0F5]">
+                          ${Number(selectedOrder.labor_overhead).toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="rounded-[2px] border border-[#3A434D] bg-[#15181A] p-2.5">
+                        <span className="block text-[10px] text-[#8C939C]">NET MARGIN</span>
+                        <span className="text-[#8FD4B0]">
+                          ${Number(selectedOrder.net_margin).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  <p className="rounded-[2px] border border-[#3A434D] bg-[#15181A] p-3 font-mono text-xs text-[#8C939C]">
-                    No inventory consumed yet. Trigger material allocation to deduct stock atomically.
-                  </p>
-                )}
 
-                <div className="mt-3 grid grid-cols-3 gap-2 font-mono text-xs">
-                  <div className="rounded-[2px] border border-[#3A434D] bg-[#15181A] p-2.5">
-                    <span className="block text-[10px] text-[#8C939C]">MATERIALS</span>
-                    <span className="text-[#E8F0F5]">
-                      ${selectedOrder.materialCost.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="rounded-[2px] border border-[#3A434D] bg-[#15181A] p-2.5">
-                    <span className="block text-[10px] text-[#8C939C]">OVERHEAD</span>
-                    <span className="text-[#E8F0F5]">
-                      ${selectedOrder.laborOverhead.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="rounded-[2px] border border-[#3A434D] bg-[#15181A] p-2.5">
-                    <span className="block text-[10px] text-[#8C939C]">NET MARGIN</span>
-                    <span className="text-[#8FD4B0]">
-                      $
-                      {(
-                        selectedOrder.revenue -
-                        selectedOrder.materialCost -
-                        selectedOrder.laborOverhead
-                      ).toLocaleString()}
-                    </span>
-                  </div>
+                  {canManage && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {selectedOrder.status === 'Pending' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openConsumeModal(selectedOrder)}
+                            className="flex-1 rounded-[2px] border border-[#BFD5E8] bg-[#2C3239] px-3 py-2.5 font-mono text-xs uppercase tracking-wider text-[#E8F0F5] hover:bg-[#3A434D]"
+                          >
+                            Allocate &amp; Consume BOM Materials
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleStatusChange(selectedOrder, 'Cancelled')}
+                            className="rounded-[2px] border border-[#B85C5C]/50 bg-[#B85C5C]/10 px-3 py-2.5 font-mono text-xs uppercase text-[#E59898]"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      )}
+                      {selectedOrder.status === 'In Production' && (
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(selectedOrder, 'Completed')}
+                          className="w-full rounded-[2px] border border-[#4F9A76] bg-[#4F9A76]/15 py-2.5 font-mono text-xs uppercase tracking-wider text-[#8FD4B0] hover:bg-[#4F9A76]/25"
+                        >
+                          Complete Order &amp; Settle Revenue
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-              </div>
-
-              {selectedOrder.status === 'Pending' && (
-                <button
-                  type="button"
-                  onClick={() => handleTriggerConsumption(selectedOrder)}
-                  className="w-full rounded-[2px] border border-[#BFD5E8] bg-[#2C3239] py-2.5 font-mono text-xs uppercase tracking-wider text-[#E8F0F5] hover:bg-[#3A434D]"
-                >
-                  Allocate &amp; Consume BOM Materials
-                </button>
+              ) : (
+                <p className="font-mono text-xs text-[#8C939C]">
+                  Select an order to inspect details.
+                </p>
               )}
             </div>
-          ) : (
-            <p className="font-mono text-xs text-[#8C939C]">Select an order to inspect details.</p>
-          )}
-        </div>
-      </div>
+          </div>
+        </>
+      )}
 
       <HudModal
         isOpen={createOpen}
         onClose={() => setCreateOpen(false)}
         title="Create Production Work Order"
-        subtitle="Simulates order creation in local Phase 2 preview"
+        subtitle="Creates a Pending work order in PostgreSQL"
       >
         <form onSubmit={handleCreateOrder} className="space-y-3">
           <input
             type="text"
+            required
             placeholder="Client / Fleet Partner Name"
-            value={draft.customer}
-            onChange={(e) => setDraft({ ...draft, customer: e.target.value })}
+            value={draft.customer_name}
+            onChange={(e) => setDraft({ ...draft, customer_name: e.target.value })}
             className="hud-control w-full rounded-[2px] px-3 py-2 text-xs"
           />
           <input
             type="text"
+            required
             placeholder="Assembly Product Name (e.g. EV-800 Axle Assembly)"
-            value={draft.productName}
-            onChange={(e) => setDraft({ ...draft, productName: e.target.value })}
+            value={draft.product_name}
+            onChange={(e) => setDraft({ ...draft, product_name: e.target.value })}
             className="hud-control w-full rounded-[2px] px-3 py-2 text-xs"
           />
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[#8C939C]">
                 Order Qty
@@ -342,54 +452,39 @@ export function OrdersSection({
               <input
                 type="number"
                 min="1"
-                value={draft.qty}
-                onChange={(e) => setDraft({ ...draft, qty: e.target.value })}
+                value={draft.quantity}
+                onChange={(e) => setDraft({ ...draft, quantity: e.target.value })}
                 className="hud-control w-full rounded-[2px] px-3 py-2 text-xs"
               />
             </div>
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[#8C939C]">
-                Unit Sale Price ($)
+                Unit Price ($)
               </label>
               <input
                 type="number"
-                min="1"
-                value={draft.unitPrice}
-                onChange={(e) => setDraft({ ...draft, unitPrice: e.target.value })}
+                step="0.01"
+                min="0"
+                value={draft.unit_price}
+                onChange={(e) => setDraft({ ...draft, unit_price: e.target.value })}
+                className="hud-control w-full rounded-[2px] px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase text-[#8C939C]">
+                Labor Overhead ($)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={draft.labor_overhead}
+                onChange={(e) => setDraft({ ...draft, labor_overhead: e.target.value })}
                 className="hud-control w-full rounded-[2px] px-3 py-2 text-xs"
               />
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block font-mono text-[10px] uppercase text-[#8C939C]">
-                Primary BOM Component
-              </label>
-              <select
-                value={draft.skuId}
-                onChange={(e) => setDraft({ ...draft, skuId: e.target.value })}
-                className="hud-control w-full rounded-[2px] px-3 py-2 text-xs"
-              >
-                {inventory.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.sku} ({i.quantity} avail)
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block font-mono text-[10px] uppercase text-[#8C939C]">
-                Material Qty Needed
-              </label>
-              <input
-                type="number"
-                min="1"
-                value={draft.consumeQty}
-                onChange={(e) => setDraft({ ...draft, consumeQty: e.target.value })}
-                className="hud-control w-full rounded-[2px] px-3 py-2 text-xs"
-              />
-            </div>
-          </div>
+          {modalError && <p className="font-mono text-xs text-[#E59898]">{modalError}</p>}
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -400,9 +495,81 @@ export function OrdersSection({
             </button>
             <button
               type="submit"
+              disabled={submitting}
               className="rounded-[2px] border border-[#BFD5E8] bg-[#2C3239] px-4 py-2 font-mono text-xs text-[#E8F0F5]"
             >
-              Create Order
+              {submitting ? 'Creating...' : 'Create Order'}
+            </button>
+          </div>
+        </form>
+      </HudModal>
+
+      <HudModal
+        isOpen={Boolean(consumeOrder)}
+        onClose={() => setConsumeOrder(null)}
+        title={`BOM Consumption // ${consumeOrder?.order_number || ''}`}
+        subtitle="Single-transaction stock check, deduction, movement log, and financial posting"
+      >
+        <form onSubmit={handleConsumeSubmit} className="space-y-3">
+          {bomRows.map((row, idx) => (
+            <div key={idx} className="grid grid-cols-12 gap-2">
+              <select
+                value={row.inventory_id}
+                onChange={(e) => {
+                  const next = [...bomRows]
+                  next[idx].inventory_id = e.target.value
+                  setBomRows(next)
+                }}
+                className="hud-control col-span-8 rounded-[2px] px-2.5 py-2 text-xs"
+              >
+                {inventory.map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.sku} — {i.name} ({i.quantity} {i.unit} avail)
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min="1"
+                value={row.quantity_used}
+                onChange={(e) => {
+                  const next = [...bomRows]
+                  next[idx].quantity_used = e.target.value
+                  setBomRows(next)
+                }}
+                className="hud-control col-span-4 rounded-[2px] px-2.5 py-2 text-xs"
+              />
+            </div>
+          ))}
+
+          {inventory.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                setBomRows([...bomRows, { inventory_id: inventory[0].id, quantity_used: 1 }])
+              }
+              className="rounded-[2px] border border-[#3A434D] bg-[#15181A] px-3 py-1.5 font-mono text-[11px] text-[#BFD5E8]"
+            >
+              + Add BOM Material Line
+            </button>
+          )}
+
+          {modalError && <p className="font-mono text-xs text-[#E59898]">{modalError}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setConsumeOrder(null)}
+              className="rounded-[2px] border border-[#3A434D] bg-[#15181A] px-4 py-2 font-mono text-xs text-[#8C939C]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || bomRows.length === 0}
+              className="rounded-[2px] border border-[#BFD5E8] bg-[#2C3239] px-4 py-2 font-mono text-xs text-[#E8F0F5]"
+            >
+              {submitting ? 'Executing TX...' : 'Confirm & Deduct Stock'}
             </button>
           </div>
         </form>

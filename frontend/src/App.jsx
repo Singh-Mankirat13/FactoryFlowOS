@@ -1,16 +1,19 @@
-import React, { useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { ControlRoomLayout } from './layouts/ControlRoomLayout'
 import { useHealthCheck } from './hooks/useHealthCheck'
 import {
-  FINANCIAL_SUMMARY_DEV,
-  INITIAL_CHAT_HISTORY,
-  INITIAL_DOCUMENTS,
-  INITIAL_EMPLOYEES,
-  INITIAL_INVENTORY,
-  INITIAL_ORDERS,
-  INITIAL_STOCK_MOVEMENTS,
-  INITIAL_SUPPLIERS,
-} from './data/demoData'
+  authApi,
+  employeesApi,
+  getStoredToken,
+  inventoryApi,
+  knowledgeApi,
+  onUnauthorized,
+  ordersApi,
+  setStoredToken,
+  suppliersApi,
+} from './services/api'
+import { AuthModal } from './components/AuthModal'
+import { ToastBanner } from './components/ToastBanner'
 import { DashboardSection } from './sections/DashboardSection'
 import { InventorySection } from './sections/InventorySection'
 import { SuppliersSection } from './sections/SuppliersSection'
@@ -22,243 +25,213 @@ import { AnalyticsSection } from './sections/AnalyticsSection'
 export function App() {
   const { health } = useHealthCheck()
 
-  const [inventory, setInventory] = useState(INITIAL_INVENTORY)
-  const [movements, setMovements] = useState(INITIAL_STOCK_MOVEMENTS)
-  const [suppliers, setSuppliers] = useState(INITIAL_SUPPLIERS)
-  const [orders, setOrders] = useState(INITIAL_ORDERS)
-  const [financials, setFinancials] = useState(FINANCIAL_SUMMARY_DEV)
-  const [documents, setDocuments] = useState(INITIAL_DOCUMENTS)
-  const [chatHistory, setChatHistory] = useState(INITIAL_CHAT_HISTORY)
-  const [employees, setEmployees] = useState(INITIAL_EMPLOYEES)
+  const [user, setUser] = useState(null)
+  const [authModalOpen, setAuthModalOpen] = useState(false)
+  const [notice, setNotice] = useState(null)
+
+  const [loadingData, setLoadingData] = useState(false)
+  const [errors, setErrors] = useState({})
+
+  const [inventory, setInventory] = useState([])
+  const [categories, setCategories] = useState([])
+  const [movements, setMovements] = useState([])
+  const [suppliers, setSuppliers] = useState([])
+  const [orders, setOrders] = useState([])
+  const [financials, setFinancials] = useState(null)
+  const [documents, setDocuments] = useState([])
+  const [employees, setEmployees] = useState([])
+  const [departments, setDepartments] = useState([])
+
+  const notify = useCallback((type, message) => {
+    setNotice({ type, message })
+  }, [])
+
+  useEffect(() => {
+    if (!notice) return undefined
+    const timer = setTimeout(() => setNotice(null), 5000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  const clearSessionState = useCallback(() => {
+    setStoredToken(null)
+    setUser(null)
+    setInventory([])
+    setCategories([])
+    setMovements([])
+    setSuppliers([])
+    setOrders([])
+    setFinancials(null)
+    setDocuments([])
+    setEmployees([])
+    setDepartments([])
+  }, [])
+
+  useEffect(() => {
+    onUnauthorized(() => {
+      clearSessionState()
+      notify('error', 'Session expired or revoked. Please sign in again.')
+    })
+  }, [clearSessionState, notify])
+
+  const loadAllDepartments = useCallback(async () => {
+    setLoadingData(true)
+    const nextErrors = {}
+
+    const results = await Promise.allSettled([
+      inventoryApi.listCategories(),
+      inventoryApi.listItems({ sort: 'qty_asc' }),
+      inventoryApi.listMovements(20),
+      suppliersApi.list(),
+      ordersApi.list(),
+      ordersApi.getFinancialSummary(),
+      knowledgeApi.listDocuments(),
+      employeesApi.listDepartments(),
+      employeesApi.listEmployees(),
+    ])
+
+    const [catRes, invRes, movRes, supRes, ordRes, finRes, docRes, deptRes, empRes] = results
+
+    if (catRes.status === 'fulfilled') setCategories(catRes.value)
+    if (invRes.status === 'fulfilled') setInventory(invRes.value)
+    else nextErrors.inventory = invRes.reason?.message
+    if (movRes.status === 'fulfilled') setMovements(movRes.value)
+
+    if (supRes.status === 'fulfilled') setSuppliers(supRes.value)
+    else nextErrors.suppliers = supRes.reason?.message
+
+    if (ordRes.status === 'fulfilled') setOrders(ordRes.value)
+    else nextErrors.orders = ordRes.reason?.message
+    if (finRes.status === 'fulfilled') setFinancials(finRes.value)
+
+    if (docRes.status === 'fulfilled') setDocuments(docRes.value)
+    else nextErrors.knowledge = docRes.reason?.message
+
+    if (deptRes.status === 'fulfilled') setDepartments(deptRes.value)
+    if (empRes.status === 'fulfilled') setEmployees(empRes.value)
+    else nextErrors.employees = empRes.reason?.message
+
+    setErrors(nextErrors)
+    setLoadingData(false)
+  }, [])
+
+  useEffect(() => {
+    const token = getStoredToken()
+    if (!token) return
+    authApi
+      .me()
+      .then((me) => {
+        setUser(me)
+        return loadAllDepartments()
+      })
+      .catch(() => {
+        clearSessionState()
+      })
+  }, [clearSessionState, loadAllDepartments])
+
+  const handleAuthenticated = async (loggedInUser) => {
+    setUser(loggedInUser)
+    notify('success', `Signed in as ${loggedInUser.full_name} (${loggedInUser.role}).`)
+    await loadAllDepartments()
+  }
+
+  const handleLogout = async () => {
+    try {
+      await authApi.logout()
+    } catch {
+      // Token may already be expired; still clear local session cleanly
+    }
+    clearSessionState()
+    notify('success', 'Signed out and revoked JWT session.')
+  }
 
   const handleJumpTo = (sectionId) => {
     document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const handleAddPart = (part) => {
-    const newId = `inv-${Date.now()}`
-    setInventory((prev) => [{ ...part, id: newId }, ...prev])
-    setMovements((prev) => [
-      {
-        id: `mov-${Date.now()}`,
-        sku: part.sku,
-        partName: part.name,
-        type: 'INITIAL',
-        delta: part.quantity,
-        balanceAfter: part.quantity,
-        reference: 'NEW-SKU-REG',
-        actor: 'Dev Preview',
-        timestamp: 'Just now',
-      },
-      ...prev,
-    ])
-  }
-
-  const handleUpdatePart = (id, updated) => {
-    setInventory((prev) => prev.map((item) => (item.id === id ? { ...item, ...updated } : item)))
-  }
-
-  const handleDeletePart = (id) => {
-    setInventory((prev) => prev.filter((item) => item.id !== id))
-  }
-
-  const handleRecordMovement = (item, type, delta, reference) => {
-    const nextBalance = Math.max(0, item.quantity + delta)
-    setInventory((prev) =>
-      prev.map((row) => (row.id === item.id ? { ...row, quantity: nextBalance } : row)),
-    )
-    setMovements((prev) => [
-      {
-        id: `mov-${Date.now()}`,
-        sku: item.sku,
-        partName: item.name,
-        type,
-        delta,
-        balanceAfter: nextBalance,
-        reference: reference || 'MANUAL',
-        actor: 'Dev Preview',
-        timestamp: 'Just now',
-      },
-      ...prev,
-    ])
-  }
-
-  const handleAddSupplier = (sup) => {
-    setSuppliers((prev) => [{ ...sup, id: `sup-${Date.now()}` }, ...prev])
-  }
-
-  const handleCreateOrder = (payload) => {
-    const orderNum = `ORD-2026-0${420 + orders.length}`
-    const newOrder = {
-      id: orderNum,
-      customer: payload.customer,
-      productSummary: `${payload.qty}x ${payload.productName}`,
-      status: 'Pending',
-      createdAt: 'Just now',
-      updatedAt: 'Just now',
-      revenue: payload.revenue,
-      materialCost: payload.materialCost,
-      laborOverhead: payload.laborOverhead,
-      items: [{ product: payload.productName, qty: payload.qty, unitPrice: payload.unitPrice }],
-      materialsConsumed: [],
-      plannedBom: payload.plannedSku ? [payload.plannedSku] : [],
-    }
-    setOrders((prev) => [newOrder, ...prev])
-  }
-
-  const handleConsumeMaterials = (orderId) => {
-    const targetOrder = orders.find((o) => o.id === orderId)
-    if (!targetOrder) return { ok: false, message: 'Order not found.' }
-    if (targetOrder.status !== 'Pending') {
-      return { ok: false, message: 'Materials already consumed for this order.' }
-    }
-
-    const bom =
-      targetOrder.plannedBom && targetOrder.plannedBom.length > 0
-        ? targetOrder.plannedBom
-        : [{ id: inventory[0]?.id, sku: inventory[0]?.sku, name: inventory[0]?.name, qty: 2, unitCost: inventory[0]?.unitCost || 0 }]
-
-    for (const req of bom) {
-      const inv = inventory.find((i) => i.id === req.id)
-      if (!inv || inv.quantity < req.qty) {
-        return {
-          ok: false,
-          message: `Insufficient stock for ${req.sku}. Required ${req.qty}, available ${inv ? inv.quantity : 0}.`,
-        }
-      }
-    }
-
-    const consumedRecords = []
-    bom.forEach((req) => {
-      const inv = inventory.find((i) => i.id === req.id)
-      if (inv) {
-        handleRecordMovement(inv, 'CONSUMPTION', -req.qty, orderId)
-        consumedRecords.push({ sku: inv.sku, name: inv.name, qty: req.qty, unitCost: inv.unitCost })
-      }
-    })
-
-    const matCost = consumedRecords.reduce((acc, m) => acc + m.qty * m.unitCost, 0)
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === orderId
-          ? {
-              ...o,
-              status: 'In Production',
-              updatedAt: 'Just now',
-              materialCost: matCost,
-              materialsConsumed: consumedRecords,
-            }
-          : o,
-      ),
-    )
-    setFinancials((prev) => ({
-      ...prev,
-      monthlyExpenses: prev.monthlyExpenses + matCost,
-      cashBalance: prev.cashBalance - matCost,
-    }))
-    return {
-      ok: true,
-      message: `${orderId} transitioned to In Production and deducted BOM stock.`,
-    }
-  }
-
-  const handleUploadDocument = (doc) => {
-    setDocuments((prev) => [
-      {
-        id: `doc-${Date.now()}`,
-        filename: doc.filename,
-        format: doc.format,
-        sizeKb: doc.sizeKb,
-        accessScope: doc.accessScope,
-        status: 'Indexed',
-        chunks: Math.max(4, Math.round(doc.sizeKb / 25)),
-        uploadedBy: 'Dev Operator',
-        uploadedAt: '2026-12-24',
-      },
-      ...prev,
-    ])
-  }
-
-  const handleAskQuestion = (promptText) => {
-    const lower = promptText.toLowerCase()
-    const matchedDoc =
-      documents.find((d) => lower.includes('brake') && d.filename.toLowerCase().includes('brake')) ||
-      documents.find((d) => lower.includes('ecu') && d.filename.toLowerCase().includes('ecu')) ||
-      documents[0]
-
-    const userMsg = {
-      id: `msg-${Date.now()}-u`,
-      role: 'user',
-      text: promptText,
-      timestamp: 'Now',
-    }
-    const botMsg = {
-      id: `msg-${Date.now()}-a`,
-      role: 'assistant',
-      text: `[Phase 2 Preview Retrieval] Located matching specification entries inside "${matchedDoc?.filename || 'SOP Library'}". Live pgvector embedding search and LLM synthesis will run directly from PostgreSQL in Phase 9/10.`,
-      timestamp: 'Now',
-      citations: matchedDoc
-        ? [
-            {
-              document: matchedDoc.filename,
-              chunk: 'Chunk #04 · Preview Match',
-              score: 0.89,
-              excerpt: `Indexed under ${matchedDoc.accessScope} visibility (${matchedDoc.chunks} chunks ready).`,
-            },
-          ]
-        : [],
-    }
-    setChatHistory((prev) => [...prev, userMsg, botMsg])
-  }
-
-  const handleMarkAttendance = (empId, status) => {
-    setEmployees((prev) =>
-      prev.map((e) => (e.id === empId ? { ...e, attendance: status } : e)),
-    )
-  }
-
   return (
-    <ControlRoomLayout health={health}>
+    <ControlRoomLayout
+      health={health}
+      user={user}
+      onOpenAuth={() => setAuthModalOpen(true)}
+      onLogout={handleLogout}
+    >
       <DashboardSection
+        user={user}
+        loading={loadingData}
         inventory={inventory}
         suppliers={suppliers}
         orders={orders}
         financials={financials}
         health={health}
         onJumpTo={handleJumpTo}
-        isDevData
+        onOpenAuth={() => setAuthModalOpen(true)}
       />
+
       <InventorySection
+        user={user}
         inventory={inventory}
+        categories={categories}
         movements={movements}
-        onAddPart={handleAddPart}
-        onUpdatePart={handleUpdatePart}
-        onDeletePart={handleDeletePart}
-        onRecordMovement={handleRecordMovement}
-        isDevData
+        loading={loadingData}
+        error={errors.inventory}
+        onRefresh={loadAllDepartments}
+        onNotify={notify}
+        onOpenAuth={() => setAuthModalOpen(true)}
       />
-      <SuppliersSection suppliers={suppliers} onAddSupplier={handleAddSupplier} isDevData />
+
+      <SuppliersSection
+        user={user}
+        suppliers={suppliers}
+        inventory={inventory}
+        loading={loadingData}
+        error={errors.suppliers}
+        onRefresh={loadAllDepartments}
+        onNotify={notify}
+        onOpenAuth={() => setAuthModalOpen(true)}
+      />
+
       <OrdersSection
+        user={user}
         orders={orders}
         inventory={inventory}
         financials={financials}
-        onCreateOrder={handleCreateOrder}
-        onConsumeMaterials={handleConsumeMaterials}
-        isDevData
+        loading={loadingData}
+        error={errors.orders}
+        onRefresh={loadAllDepartments}
+        onNotify={notify}
+        onOpenAuth={() => setAuthModalOpen(true)}
       />
+
       <AiKnowledgeSection
+        user={user}
         documents={documents}
-        chatHistory={chatHistory}
-        onUploadDocument={handleUploadDocument}
-        onAskQuestion={handleAskQuestion}
-        isDevData
+        loading={loadingData}
+        error={errors.knowledge}
+        onRefresh={loadAllDepartments}
+        onNotify={notify}
+        onOpenAuth={() => setAuthModalOpen(true)}
       />
+
       <EmployeesSection
+        user={user}
         employees={employees}
-        onMarkAttendance={handleMarkAttendance}
-        isDevData
+        departments={departments}
+        loading={loadingData}
+        error={errors.employees}
+        onRefresh={loadAllDepartments}
+        onNotify={notify}
+        onOpenAuth={() => setAuthModalOpen(true)}
       />
-      <AnalyticsSection suppliers={suppliers} employees={employees} isDevData />
+
+      <AnalyticsSection suppliers={suppliers} employees={employees} />
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      <ToastBanner notice={notice} onDismiss={() => setNotice(null)} />
     </ControlRoomLayout>
   )
 }
