@@ -170,3 +170,7 @@ export const employeesApi = {
   recordPerformance: (employeeId, body) =>
     apiRequest(`/employees/${employeeId}/performance`, { method: 'POST', body: JSON.stringify(body) }),
 }
+
+export const analyticsApi = {
+  getOverview: () => apiRequest('/analytics/overview'),
+}

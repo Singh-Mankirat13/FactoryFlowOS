@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { ControlRoomLayout } from './layouts/ControlRoomLayout'
 import { useHealthCheck } from './hooks/useHealthCheck'
 import {
+  analyticsApi,
   authApi,
   employeesApi,
   getStoredToken,
@@ -41,6 +42,7 @@ export function App() {
   const [documents, setDocuments] = useState([])
   const [employees, setEmployees] = useState([])
   const [departments, setDepartments] = useState([])
+  const [analytics, setAnalytics] = useState(null)
 
   const notify = useCallback((type, message) => {
     setNotice({ type, message })
@@ -64,6 +66,7 @@ export function App() {
     setDocuments([])
     setEmployees([])
     setDepartments([])
+    setAnalytics(null)
   }, [])
 
   useEffect(() => {
@@ -87,9 +90,10 @@ export function App() {
       knowledgeApi.listDocuments(),
       employeesApi.listDepartments(),
       employeesApi.listEmployees(),
+      analyticsApi.getOverview(),
     ])
 
-    const [catRes, invRes, movRes, supRes, ordRes, finRes, docRes, deptRes, empRes] = results
+    const [catRes, invRes, movRes, supRes, ordRes, finRes, docRes, deptRes, empRes, anaRes] = results
 
     if (catRes.status === 'fulfilled') setCategories(catRes.value)
     if (invRes.status === 'fulfilled') setInventory(invRes.value)
@@ -109,6 +113,12 @@ export function App() {
     if (deptRes.status === 'fulfilled') setDepartments(deptRes.value)
     if (empRes.status === 'fulfilled') setEmployees(empRes.value)
     else nextErrors.employees = empRes.reason?.message
+
+    if (anaRes.status === 'fulfilled') setAnalytics(anaRes.value)
+    else {
+      setAnalytics(null)
+      nextErrors.analytics = anaRes.reason?.message
+    }
 
     setErrors(nextErrors)
     setLoadingData(false)
@@ -223,7 +233,13 @@ export function App() {
         onOpenAuth={() => setAuthModalOpen(true)}
       />
 
-      <AnalyticsSection suppliers={suppliers} employees={employees} />
+      <AnalyticsSection
+        user={user}
+        analytics={analytics}
+        loading={loadingData}
+        error={errors.analytics}
+        onOpenAuth={() => setAuthModalOpen(true)}
+      />
 
       <AuthModal
         isOpen={authModalOpen}

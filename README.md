@@ -36,15 +36,17 @@ docker compose up --build
 
 ### Option B: Local Windows Development (Without Docker)
 
-1. Copy `.env.example` to `.env` and fill in secrets / API keys if needed.
+1. Copy `.env.example` to `.env` and configure `SECRET_KEY`, `DATABASE_URL`, and optional LLM/embedding keys (`OPENAI_API_KEY`, `GEMINI_API_KEY`, or `OLLAMA_BASE_URL`).
 2. Bootstrap local user-space PostgreSQL 17 + `pgvector`:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\setup_local_postgres.ps1
+   powershell -ExecutionPolicy Bypass -File .\scripts\start_local_postgres.ps1
    ```
-3. Start the backend:
+3. Run migrations, optional development seed, and start FastAPI:
    ```powershell
    cd backend
    .\.venv\Scripts\python.exe -m alembic upgrade head
+   .\.venv\Scripts\python.exe -m app.db.seed
    .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
    ```
 4. Start the frontend:
@@ -54,8 +56,25 @@ docker compose up --build
    npm run dev
    ```
 
+### Seeded Development Accounts (`app.db.seed`)
+
+| Role | Email | Password |
+|---|---|---|
+| `Owner` | `owner@factoryflow.io` | `FactoryOwner2026!` |
+| `Administrator` | `admin@factoryflow.io` | `FactoryAdmin2026!` |
+| `Manager` | `manager@factoryflow.io` | `FactoryMgr2026!` |
+| `Employee` | `operator@factoryflow.io` | `FactoryEmp2026!` |
+
+### Automated Verification
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
 ## Documentation
 
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Engineering Roadmap](docs/ROADMAP.md)
+- [Deferred Automation Readiness (Phase 12)](docs/AUTOMATION_READINESS.md)
 - [Development Progress Log](DEVELOPMENT_PROGRESS.md)
