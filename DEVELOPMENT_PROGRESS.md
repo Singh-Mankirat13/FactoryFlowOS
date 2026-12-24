@@ -1,8 +1,8 @@
 # FactoryFlow OS — Development Progress Log
 
 **Repository:** `https://github.com/Singh-Mankirat13/FactoryFlowOS.git`
-**Current Phase:** Phase 5 — Inventory Backend (Completed)
-**Next Phase:** Phase 6 — Supplier Backend
+**Current Phase:** Phase 6 — Supplier Backend (Completed)
+**Next Phase:** Phase 7 — Orders & Financial Management
 
 ---
 
@@ -13,7 +13,9 @@
 - [x] **Phase 2:** Frontend Industrial HUD Design (All 7 Departments + Sticky Navbar) (Commit: `f798b07`)
 - [x] **Phase 3:** Authentication & Role-Based Access Control (Commit: `cb95e3f`)
 - [x] **Phase 4:** Relational & Vector Database Schema + Alembic Migrations (Commit: `ad1624c`)
-- [ ] **Phase 5 & 6:** Inventory and Supplier Backend APIs (Phase 5 complete, Phase 6 next)
+- [x] **Phase 5:** Inventory Backend & Stock Movement Auditing (Commit: `0e87641`)
+- [x] **Phase 6:** Supplier Backend & Price Comparison
+- [ ] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger
 - [ ] **Phase 5:** Inventory Backend & Stock Movement Auditing
 - [ ] **Phase 6:** Supplier Backend & Price Comparison
 - [ ] **Phase 7:** Orders, Atomic Material Consumption & Financial Ledger
@@ -121,6 +123,18 @@
 
 ### 2. Tests & Verification Run
 - `pytest -v`: **9 passed / 0 failed** (verified RBAC enforcement across `Employee`, `Manager`, `Administrator`, negative stock prevention, filtering/sorting, and movement audit records).
+
+---
+
+## Phase 6 Findings & Verification
+
+### 1. Implemented Functionality
+- **Supplier API (`/api/v1/suppliers/*`):** Implemented supplier directory search (including matching by supplied SKU), profile inspection, supplier-product linkage, automatic `SupplierPriceHistory` logging on quote creation/price changes, and `/compare` across selected vendors or an inventory SKU.
+- **External Integration Interface:** Defined `ExternalSupplierAdapter` protocol and `InternalCatalogAdapter` in `app/services/supplier_service.py` so future external procurement APIs plug in cleanly without inventing fake endpoints.
+
+### 2. Tests & Verification Run
+- `pytest -v`: **10 passed / 0 failed** (`tests/test_suppliers.py` verified RBAC, vendor creation, price quote history accumulation, SKU-based search, and comparison ranking).
+
 
 
 
